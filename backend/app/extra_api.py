@@ -158,6 +158,13 @@ def create_work_order(user, request_id):
             "work-order:" + work.id, "WORK_ASSIGNED",
             "New work order", "A maintenance work order has been assigned to you.",
             user_ids=(assigned,), exclude_user_id=user.id)
+    if job.tenant_id:
+        tenant_account = db.session.query(Tenant.user_id).filter_by(id=job.tenant_id).scalar()
+        if tenant_account:
+            notify_operational_event(
+                "work-order-tenant:" + work.id, "MAINTENANCE_UPDATE",
+                "Maintenance work assigned", "Work on your maintenance request has been assigned.",
+                user_ids=(tenant_account,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(work_order=serialize(work, "id", "status", "request_id")), 201
 
@@ -179,6 +186,17 @@ def complete_work_order(user, work_id):
     if state == "COMPLETED":
         work.completed_at = datetime.now(timezone.utc)
     audit(user, "maintenance.work_order_status", "work_order", work.id, state=state, actual_cost_ugx=cost)
+    if state in ("COMPLETED", "CANCELLED"):
+        request_record = db.session.get(MaintenanceRequest, work.request_id)
+        if request_record and request_record.tenant_id:
+            tenant_account = db.session.query(Tenant.user_id).filter_by(id=request_record.tenant_id).scalar()
+            if tenant_account:
+                notify_operational_event(
+                    "work-order-status:" + work.id + ":" + state, "MAINTENANCE_UPDATE",
+                    "Maintenance work updated",
+                    "A work order for your maintenance request was " +
+                    ("completed." if state == "COMPLETED" else "cancelled."),
+                    user_ids=(tenant_account,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(work_order=serialize(work, "id", "status", "actual_cost_ugx"))
 
