@@ -43,6 +43,11 @@ def submit_privacy_request():
                           kind=kind,details=details)
     db.session.add(record);db.session.flush()
     audit(user,"privacy.request_created","privacy_request",record.id,kind=kind)
+    from .notifications import notify_operational_event
+    notify_operational_event(
+        "privacy-request:" + record.id, "PRIVACY_REVIEW",
+        "New data protection request", "A data protection request needs owner review.",
+        roles=("OWNER", "SUPER_ADMIN"), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(request=serialize(record,"id","kind","status","created_at"),
                    notice="Request submitted for manual privacy review; no financial records were deleted"),201
@@ -81,6 +86,12 @@ def review_privacy_request(user,request_id):
     record.reviewed_at=datetime.now(timezone.utc)
     audit(user,"privacy.request_reviewed","privacy_request",record.id,
           outcome=status,kind=record.kind)
+    from .notifications import notify_operational_event
+    notify_operational_event(
+        "privacy-review:" + record.id + ":" + status, "PRIVACY_UPDATE",
+        "Data protection request updated",
+        "Your request has moved to " + status.replace("_", " ").lower() + ".",
+        user_ids=(record.requester_user_id,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(request=serialize(record,"id","kind","status","reviewed_at"),
                    notice="Review status updated; fulfillment remains an operator responsibility.")
