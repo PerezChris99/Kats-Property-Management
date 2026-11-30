@@ -114,3 +114,16 @@
   .portal .kats-notification-link,
   .portal .kats-notification-sound {width:32px;min-width:32px;height:32px;}
 }
+
+@media (max-width:560px) {
+  /* Keep the essential notification actions visible on a narrow phone. */
+  .portal .portal-header-tools {gap:5px;}
+  .portal .portal-identity {display:none;}
+  .portal .portal-system-state {font-size:0;gap:0;}
+  .portal .portal-system-state .portal-status-dot {width:8px;height:8px;}
+  .portal .portal-location {min-width:0;flex:1;}
+  .portal .portal-location strong {
+    display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+}
