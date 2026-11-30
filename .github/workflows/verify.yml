@@ -204,6 +204,21 @@ jobs:
         run: |
           cd ..
           HOSTWARES_TRUSTED_PROXY_CIDR=127.0.0.1/32 docker compose --env-file ops/production.env.sample -f compose.hostwares.yml config --quiet
+      - name: Validate Redis-free Hostwares PostgreSQL deployment
+        run: |
+          cd ..
+          HOSTWARES_TRUSTED_PROXY_CIDR=127.0.0.1/32 docker compose --env-file ops/production.env.sample -f compose.hostwares.pg.yml config --quiet
+          python - <<'PY'
+          from pathlib import Path
+          import json, subprocess
+          model=json.loads(subprocess.check_output(['docker','compose','--env-file','ops/production.env.sample','-f','compose.hostwares.pg.yml','config','--format','json'],text=True))
+          assert set(model['services']) == {'api','web'}
+          app=model['services']['api']['environment']
+          assert app['RATELIMIT_STORAGE_URI']=='katsdb://'
+          assert app['KATS_TASK_MODE']=='inline'
+          assert not any('REDIS' in key or 'CELERY' in key for key in app)
+          print('Redis-free Hostwares API/frontend and PostgreSQL rate limiting: PASS')
+          PY
       - name: Validate trusted-edge Nginx template via container entrypoint
         run: |
           docker run --rm --add-host api:127.0.0.1 \
