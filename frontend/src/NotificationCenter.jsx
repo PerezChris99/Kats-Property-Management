@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Volume2, VolumeX } from 'lucide-react';
 import { api } from './lib/api';
+import { isNewUnread } from './notificationLogic.mjs';
 
 const POLL_MS = 30000;
 const preferenceKey = (accountId) => 'kats:notification-sound:' + accountId;
@@ -13,13 +14,6 @@ function storePreference(accountId, on) {
   try { window.localStorage.setItem(preferenceKey(accountId), on ? 'on' : 'off'); }
   catch { /* Optional preference persistence; never cache notification content. */ }
 }
-function newer(a, b) {
-  if (!a) return false;
-  if (!b) return true;
-  const first = Date.parse(a.created_at), last = Date.parse(b.created_at);
-  return Number.isFinite(first) && (first > last || (first === last && a.id !== b.id));
-}
-
 /** Two original, quiet chime tones. No external audio files or permissions. */
 function chime(context) {
   const start = context.currentTime + 0.01;
@@ -91,7 +85,7 @@ export function NotificationCenter({ accountId }) {
           baseline.current = latest;
           return;
         }
-        if (newer(latest, baseline.current)) {
+        if (isNewUnread(latest, baseline.current)) {
           baseline.current = latest;
           setHint('A new notification has arrived.');
           if (soundAllowed.current && document.visibilityState === 'visible' &&
@@ -122,6 +116,12 @@ export function NotificationCenter({ accountId }) {
       window.removeEventListener('kats:notifications-updated', wake);
     };
   }, [accountId]);
+
+  useEffect(() => {
+    if (!hint) return undefined;
+    const timer = window.setTimeout(() => setHint(''), 4800);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
 
   useEffect(() => () => { void audio.current?.close().catch(() => {}); }, []);
 
