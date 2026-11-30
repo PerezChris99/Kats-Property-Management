@@ -4,6 +4,8 @@ SMS and email delivery remain separately configurable and must never falsely
 report delivery based on local queue creation.
 """
 from datetime import datetime, timedelta
+import hashlib
+from sqlalchemy import text
 from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 from .extensions import db
@@ -25,6 +27,69 @@ def add_notification(user_id, kind, title, body, key, channel="IN_APP"):
                         delivered_at=datetime.now(KAMPALA) if channel == "IN_APP" else None)
     db.session.add(item)
     return item, True
+
+def notify_operational_event(event_key, kind, title, body, *,
+                             roles=(), user_ids=(), exclude_user_id=None):
+    """Atomically enqueue in-app alerts to verified recipients in this transaction.
+
+    Recipient roles and IDs come ONLY from server-controlled workflow state.
+    PostgreSQL enforces tenant notification RLS. The short-lived SERVICE scope
+    here applies solely to these server-generated notification inserts, then
+    restores the original authenticated actor context before returning.
+    No public endpoint may accept arbitrary recipients.
+    """
+    if not event_key or not kind or not title or len(title) > 200:
+        raise ValueError("Invalid internal notification")
+    selected = set(user_ids)
+    if roles:
+        selected.update(row[0] for row in db.session.query(User.id).filter(
+            User.role.in_(tuple(roles)), User.is_active.is_(True)
+        ).all())
+    if exclude_user_id:
+        selected.discard(exclude_user_id)
+    if not selected:
+        return 0
+    # Revalidate explicit recipient IDs against active accounts.
+    recipients = db.session.query(User.id).filter(
+        User.id.in_(selected), User.is_active.is_(True)
+    ).all()
+    if not recipients:
+        return 0
+
+    db.session.flush()  # Existing business changes are validated as caller.
+    postgres = db.engine.dialect.name == "postgresql"
+    previous = None
+    if postgres:
+        previous = tuple(db.session.execute(text("""
+            SELECT COALESCE(current_setting('kats.actor_role', true), ''),
+                   COALESCE(current_setting('kats.actor_user_id', true), ''),
+                   COALESCE(current_setting('kats.actor_tenant_id', true), '')
+        """)).one())
+        db.session.execute(text("""
+            SELECT set_config('kats.actor_role', 'SERVICE', true),
+                   set_config('kats.actor_user_id', '', true),
+                   set_config('kats.actor_tenant_id', '', true)
+        """))
+    try:
+        count = 0
+        for (user_id,) in recipients:
+            key = "event:" + hashlib.sha256(
+                (event_key + ":" + user_id).encode("utf-8")
+            ).hexdigest()
+            _row, new = add_notification(user_id, kind, title, body, key)
+            count += int(new)
+        # Force PostgreSQL RLS and uniqueness validation while SERVICE scope
+        # is active. Nothing is emailed, pushed, or marked read by this helper.
+        db.session.flush()
+        return count
+    finally:
+        if postgres and db.session.is_active:
+            db.session.execute(text("""
+                SELECT set_config('kats.actor_role', :role, true),
+                       set_config('kats.actor_user_id', :uid, true),
+                       set_config('kats.actor_tenant_id', :tid, true)
+            """), {"role": previous[0], "uid": previous[1], "tid": previous[2]})
+
 
 def rent_reminder_run(today=None):
     today = today or datetime.now(KAMPALA).date()

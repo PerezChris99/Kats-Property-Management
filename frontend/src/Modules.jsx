@@ -10,21 +10,49 @@ async function getRows(path) { const res = await api(path); return (res.items ||
 export function NotificationsPage() {
     const [rows, setRows] = useState([]);
     const [error, setError] = useState('');
-    const load = useCallback(() => getRows('notifications').then(setRows).catch(e => setError(err(e))), []);
+    const [loading, setLoading] = useState(true);
+    const load = useCallback(async () => {
+        try {
+            const result = await api('notifications');
+            setRows(result.items || []);
+            setError('');
+            window.dispatchEvent(new Event('kats:notifications-updated'));
+        } catch (e) { setError(err(e)); }
+        finally { setLoading(false); }
+    }, []);
     useEffect(() => { void load(); }, [load]);
     async function read(id) {
         try {
             await api('notifications/' + id + '/read', { method: 'POST' });
-            await load();
-        }
-        catch (e) {
-            setError(err(e));
-        }
+            setRows(current => current.map(item =>
+                item.id === id ? { ...item, read_at: new Date().toISOString() } : item));
+            window.dispatchEvent(new Event('kats:notifications-updated'));
+        } catch (e) { setError(err(e)); }
     }
-    return <section className="page"><span className="eyebrow">IN-APP UPDATES</span><h1>Notifications</h1><Notice error={error}/>
-    {!rows.length ? <Empty>No notifications yet.</Empty> : <div className="module-list">{rows.map(row => <article key={txt(row.id)} className="module-card"><h2>{txt(row.title)}</h2><p>{txt(row.body)}</p><small>{txt(row.created_at)}</small>
-      {!row.read_at && <button className="outline-button" onClick={() => read(txt(row.id))}>Mark as read</button>}
-    </article>)}</div>}</section>;
+    const unread = rows.filter(item => !item.read_at).length;
+    return <section className="page">
+        <span className="eyebrow">IN-APP UPDATES</span>
+        <h1>Notifications</h1>
+        <p>Incoming maintenance, rent, account and review updates appear here. Enable
+            the speaker in the workspace header for a gentle sound while the app is open.</p>
+        <div className="kats-notification-page-tools">
+            <span role="status">{unread ? `${unread} unread in this page` : 'All visible notifications read'}</span>
+            <button type="button" className="outline-button" onClick={() => void load()}>Refresh</button>
+        </div>
+        <Notice error={error}/>
+        {loading ? <p role="status">Loading notifications…</p> :
+        !rows.length ? <Empty>No notifications yet.</Empty> :
+        <div className="module-list">{rows.map(row =>
+            <article key={txt(row.id)}
+                className={'module-card ' + (!row.read_at ? 'kats-notification-unread' : '')}>
+                <h2>{txt(row.title)}</h2>
+                <p>{txt(row.body)}</p>
+                <small>{row.created_at ? new Date(row.created_at).toLocaleString('en-UG') : ''}</small>
+                {!row.read_at && <button type="button" className="outline-button"
+                    onClick={() => void read(txt(row.id))}>Mark as read</button>}
+            </article>)}
+        </div>}
+    </section>;
 }
 export function InspectionsPage({ user }) {
     const [rows, setRows] = useState([]), [leases, setLeases] = useState([]);

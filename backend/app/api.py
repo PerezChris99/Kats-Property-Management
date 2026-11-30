@@ -656,6 +656,13 @@ def add_invoice(user):
         from .finance.ledger import post_invoice
         post_invoice(invoice, [(kind, amount) for kind, _, _, _, amount in prepared], actor_id=user.id)
         audit(user, "invoice.issue", "invoice", invoice.id)
+        from .notifications import notify_operational_event
+        recipient_id = db.session.query(Tenant.user_id).filter_by(id=lease.tenant_id).scalar()
+        if recipient_id:
+            notify_operational_event(
+                "invoice-issued:" + invoice.id, "INVOICE_NEW",
+                "New rent invoice", "A new invoice has been issued to your rental account.",
+                user_ids=(recipient_id,), exclude_user_id=user.id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -721,6 +728,12 @@ def record_manual_payment(user):
     try:
         db.session.flush()
         audit(user, "payment.record_unverified", "payment", payment.id, method=method)
+        from .notifications import notify_operational_event
+        notify_operational_event(
+            "payment-pending:" + payment.id, "PAYMENT_REVIEW",
+            "Payment awaiting review", "A recorded payment requires independent verification.",
+            roles=("OWNER", "ACCOUNTANT", "SUPER_ADMIN"),
+            exclude_user_id=user.id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -756,6 +769,13 @@ def approve_payment(user, payment_id):
     from .finance.ledger import post_payment
     post_payment(payment, invoice, actor_id=user.id)
     audit(user, "payment.approve", "payment", payment.id)
+    from .notifications import notify_operational_event
+    recipient_id = db.session.query(Tenant.user_id).filter_by(id=invoice.tenant_id).scalar()
+    if recipient_id:
+        notify_operational_event(
+            "payment-verified:" + payment.id, "PAYMENT_VERIFIED",
+            "Rent payment verified", "A payment has been verified and applied to your rent account.",
+            user_ids=(recipient_id,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(payment=serialize(payment, "id", "status"), invoice=serialize(invoice, "id", "status", "paid_ugx"))
 
@@ -821,6 +841,12 @@ def maintenance_create():
     try:
         db.session.flush()
         audit(user, "maintenance.create", "maintenance", req.id)
+        from .notifications import notify_operational_event
+        notify_operational_event(
+            "maintenance-created:" + req.id, "MAINTENANCE_NEW",
+            "New maintenance request", "A maintenance request needs review.",
+            roles=("OWNER", "MANAGER", "SUPER_ADMIN"),
+            exclude_user_id=user.id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -871,6 +897,11 @@ def add_expense(user):
         db.session.add(ExpenseEvent(expense_id=expense.id,event="RECORDED",
                                     amount_ugx=0,actor_id=user.id,reason="Awaiting independent review"))
         audit(user, "expense.record", "expense", expense.id)
+        from .notifications import notify_operational_event
+        notify_operational_event(
+            "expense-review:" + expense.id, "EXPENSE_REVIEW",
+            "Expense awaiting approval", "An expense entry requires independent review.",
+            roles=("OWNER", "ACCOUNTANT", "SUPER_ADMIN"), exclude_user_id=user.id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -903,6 +934,12 @@ def review_expense(user,expense_id):
         from .finance.ledger import post_expense
         post_expense(expense, actor_id=user.id)
     audit(user,"expense.review","expense",expense.id,decision=decision,reason=reason)
+    from .notifications import notify_operational_event
+    notify_operational_event(
+        "expense-decision:" + expense.id, "EXPENSE_DECISION",
+        "Expense review completed",
+        "Your expense was " + ("approved." if decision == "APPROVE" else "rejected."),
+        user_ids=(expense.created_by,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(expense=serialize(expense,"id","amount_ugx","status","reviewed_by"),
                    notice="Approved accounting cost, not proof of cash disbursement")
@@ -1136,6 +1173,12 @@ def caretaker_report_maintenance(user):
     db.session.add(task)
     db.session.flush()
     audit(user, "caretaker.maintenance", "maintenance", task.id)
+    from .notifications import notify_operational_event
+    notify_operational_event(
+        "maintenance-created:" + task.id, "MAINTENANCE_NEW",
+        "New maintenance report", "A maintenance issue was reported by a caretaker.",
+        roles=("OWNER", "MANAGER", "SUPER_ADMIN"),
+        exclude_user_id=user.id)
     db.session.commit()
     return jsonify(request=serialize(task, "id", "title", "status")), 201
 
@@ -1175,6 +1218,12 @@ def caretaker_record_cash(user):
     try:
         db.session.flush()
         audit(user, "caretaker.cash_pending", "payment", payment.id)
+        from .notifications import notify_operational_event
+        notify_operational_event(
+            "payment-pending:" + payment.id, "PAYMENT_REVIEW",
+            "Cash receipt awaiting review", "A caretaker recorded cash requiring independent verification.",
+            roles=("OWNER", "ACCOUNTANT", "SUPER_ADMIN"),
+            exclude_user_id=user.id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -1532,6 +1581,16 @@ def update_maintenance_status(request_id):
     job.status = target
     audit(user, "maintenance.status", "maintenance", job.id,
           previous=previous, new=target, reason=reason)
+    from .notifications import notify_operational_event
+    tenant_account = (db.session.query(Tenant.user_id).filter_by(id=job.tenant_id).scalar()
+                      if job.tenant_id else None)
+    if tenant_account:
+        notify_operational_event(
+            "maintenance-status:" + job.id + ":" + datetime.now(timezone.utc).isoformat(),
+            "MAINTENANCE_UPDATE",
+            "Maintenance request updated",
+            "Your maintenance request is now " + target.replace("_", " ").lower() + ".",
+            user_ids=(tenant_account,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(request=serialize(job, "id", "status"))
 

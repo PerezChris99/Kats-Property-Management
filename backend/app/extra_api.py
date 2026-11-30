@@ -10,6 +10,7 @@ from .extensions import db, limiter
 from .api import current_user, roles, data, required_string, ugx, serialize, audit, list_page, fail
 from .models import User, Room, Lease, Tenant, Invoice, MaintenanceRequest, CaretakerAssignment
 from .extra_models import Notification, WorkOrder, Document, FiscalSubmission, LegalPage, SystemSetting, ContactRequest
+from .notifications import notify_operational_event
 
 extra_api = Blueprint("extra_api", __name__)
 LEGAL_SLUGS = {"privacy", "terms", "cookies", "refund", "data-protection", "acceptable-use", "disclaimer", "accessibility"}
@@ -71,6 +72,20 @@ def publish_legal(user, page_id):
         audit(user, "legal.publish", "legal_page", page.id, slug=page.slug, version=page.version)
         db.session.commit()
     return jsonify(page=serialize(page, "id", "slug", "version", "published"))
+
+@extra_api.get("/notifications/summary")
+@jwt_required()
+@limiter.limit("30 per minute")
+def notifications_summary():
+    """Lightweight private poll; count and cursor never reveal other users."""
+    user = current_user()
+    query = db.session.query(Notification).filter_by(user_id=user.id, read_at=None)
+    unread = query.count()
+    latest = query.order_by(Notification.created_at.desc(), Notification.id.desc()).first()
+    return jsonify(unread_count=unread,
+                   latest=(serialize(latest, "id", "created_at", "kind")
+                           if latest else None))
+
 
 @extra_api.get("/notifications")
 @jwt_required()
@@ -138,6 +153,18 @@ def create_work_order(user, request_id):
     db.session.add(work)
     db.session.flush()
     audit(user, "maintenance.work_order", "work_order", work.id, request_id=request_id)
+    if assigned:
+        notify_operational_event(
+            "work-order:" + work.id, "WORK_ASSIGNED",
+            "New work order", "A maintenance work order has been assigned to you.",
+            user_ids=(assigned,), exclude_user_id=user.id)
+    if job.tenant_id:
+        tenant_account = db.session.query(Tenant.user_id).filter_by(id=job.tenant_id).scalar()
+        if tenant_account:
+            notify_operational_event(
+                "work-order-tenant:" + work.id, "MAINTENANCE_UPDATE",
+                "Maintenance work assigned", "Work on your maintenance request has been assigned.",
+                user_ids=(tenant_account,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(work_order=serialize(work, "id", "status", "request_id")), 201
 
@@ -159,6 +186,17 @@ def complete_work_order(user, work_id):
     if state == "COMPLETED":
         work.completed_at = datetime.now(timezone.utc)
     audit(user, "maintenance.work_order_status", "work_order", work.id, state=state, actual_cost_ugx=cost)
+    if state in ("COMPLETED", "CANCELLED"):
+        request_record = db.session.get(MaintenanceRequest, work.request_id)
+        if request_record and request_record.tenant_id:
+            tenant_account = db.session.query(Tenant.user_id).filter_by(id=request_record.tenant_id).scalar()
+            if tenant_account:
+                notify_operational_event(
+                    "work-order-status:" + work.id + ":" + state, "MAINTENANCE_UPDATE",
+                    "Maintenance work updated",
+                    "A work order for your maintenance request was " +
+                    ("completed." if state == "COMPLETED" else "cancelled."),
+                    user_ids=(tenant_account,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(work_order=serialize(work, "id", "status", "actual_cost_ugx"))
 
@@ -256,6 +294,11 @@ def public_contact():
     record=ContactRequest(full_name=full_name,email=email,phone=phone,subject=subject,
                           message=message,consent=True,status="NEW")
     db.session.add(record)
+    db.session.flush()
+    notify_operational_event(
+        "access-request:" + record.id, "ACCESS_REQUEST",
+        "New website inquiry", "A new access or contact request needs review.",
+        roles=("OWNER", "SUPER_ADMIN"))
     db.session.commit()
     return jsonify(request_id=record.id,message=("Request submitted for administrator review. No account has been created." if subject == "ACCESS" else "Your request has been recorded.")),201
 
