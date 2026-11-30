@@ -1181,3 +1181,43 @@ def test_shared_install_control_opens_role_dashboard(page, role):
     expect(page.locator(dashboard)).to_be_visible(timeout=15000)
     if role == "TENANT":
         assert page.request.get(BASE + "/api/v1/audit").status == 403
+
+
+def test_incoming_owner_notification_sound_and_inbox(browser):
+    """Local synthetic live-browser alert: no email, real data or push provider."""
+    from uuid import uuid4
+    context = browser.new_context(viewport={"width": 1280, "height": 820})
+    page = context.new_page()
+    try:
+        page.goto(BASE + "/login", wait_until="domcontentloaded")
+        demo = page.request.get(BASE + "/api/v1/auth/demo-accounts")
+        if demo.status != 200 or not demo.json().get("enabled"):
+            pytest.skip("Requires the explicitly seeded local synthetic demo")
+        with page.expect_response(lambda r:
+                "/api/v1/notifications/summary" in r.url and r.status == 200):
+            page.locator(".pm-demo-owner").click()
+        expect(page).to_have_url(re.compile(r"/dashboard$"))
+        expect(page.get_by_role("link", name=re.compile("Notifications"))).to_be_visible()
+        expect(page.get_by_role("button", name="Enable notification sound")).to_be_visible()
+        page.get_by_role("button", name="Enable notification sound").click()
+        expect(page.get_by_role("button", name="Mute notification sound")).to_be_visible()
+        # Public request produces exactly one server-side operational event.
+        created = page.request.post(BASE + "/api/v1/public/access-requests", data={
+            "full_name": "Fictional Alert Acceptance",
+            "email": "notification-" + uuid4().hex[:10] + "@example.invalid",
+            "subject": "ACCESS",
+            "message": "I need fictional review access to the demonstration property.",
+            "consent": True,
+        })
+        assert created.status == 201, created.text()
+        page.evaluate("window.dispatchEvent(new Event('kats:notifications-updated'))")
+        expect(page.get_by_text("A new notification has arrived.")).to_be_visible(timeout=15000)
+        expect(page.get_by_role("link", name=re.compile("Notifications: [0-9]+ unread"))).to_be_visible()
+        page.get_by_role("link", name=re.compile("Notifications: [0-9]+ unread")).click()
+        expect(page).to_have_url(re.compile(r"/notifications$"))
+        expect(page.get_by_role("heading", name="Notifications")).to_be_visible()
+        expect(page.get_by_text("New website inquiry").first).to_be_visible()
+        page.get_by_role("button", name="Mute notification sound").click()
+        expect(page.get_by_role("button", name="Enable notification sound")).to_be_visible()
+    finally:
+        context.close()
