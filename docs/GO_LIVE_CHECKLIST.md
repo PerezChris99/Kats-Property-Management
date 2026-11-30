@@ -17,15 +17,16 @@ The owner must approve this checklist based on evidence; source code alone does 
 - [ ] Former/current tenants can submit scoped disputes, receive reviewed responses, and escalate appropriately; human adjudication and local statutory procedures verified.
 - [ ] Recurring preventive-maintenance plans generate exactly one actionable task per due date under worker failure/retry, with caretaker visibility, pause/retire tests and contractor handoff.
 - [ ] Mobile performance and accessibility verified at 360px, on mid-range Android and an iPhone.
+- [ ] In-app owner and tenant notification sounds enabled by explicit interaction, mute preserved, new unread event displayed, no replay on login, privacy boundaries and offline/PWA reconnect verified on actual devices.
 - [ ] All privileged accounts enrolled and recovered with MFA, securely protected encryption key and human-approved recovery process.
 - [ ] Data protection requests independently fulfilled; privacy counsel/PDPO registration or applicability reviewed.
 - [ ] Private S3 versioning + ClamAV tested against real storage; corrupted, oversize and infected content stays inaccessible.
 - [ ] Load, dependency scanning, auth attacks, file-upload attacks and authorization tests show no outstanding critical/high/medium risk.
 - [ ] Encrypted offsite backups, witnessed staging restore, rollback and on-call monitoring have evidence.
-- [ ] Staging and production domains, TLS, secure DNS, restricted managed Postgres/Redis and secrets configured using docs/PRODUCTION_DEPLOYMENT.md.
-- [ ] Read-only production preflight passes with a restricted runtime role against schema head, FORCE RLS/policies on all seven core private tables, verified PostgreSQL TLS and Redis. CI green is not equivalent to deployment approval.
+- [ ] Staging and production domains, TLS, secure DNS, restricted managed PostgreSQL, the selected shared rate limiter (PostgreSQL `katsdb://` or Redis), and secrets verified for the selected deployment Compose.
+- [ ] Read-only production preflight passes with a restricted runtime role against schema head, FORCE RLS/policies on all seven core private tables, verified PostgreSQL TLS and selected shared rate-limit storage. CI green is not equivalent to deployment approval.
 - [ ] Real browser → API → database readiness is confirmed through the public domain (not an SPA fallback or mocked API).
-- [ ] Graceful API/worker shutdown verified during a rolling deploy with no lost committed records or duplicated retries.
+- [ ] Graceful API / configured scheduler shutdown verified during rollout with no lost committed records or duplicated job executions.
 - [ ] Owner reviews access requests and sends separate one-time invitations; public requests never create accounts.
 - [ ] Legacy balances and verified opening data imported and reconciled.
 - [ ] Landlord and staff training, support plan, post-go-live monitoring and consent/legal notices approved.
