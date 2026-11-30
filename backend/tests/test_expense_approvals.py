@@ -16,6 +16,9 @@ def test_expenses_require_independent_approval_and_reversible_audit(app):
     assert created.status_code==201,created.json
     expense_id=created.json["expense"]["id"]
     assert created.json["expense"]["status"]=="PENDING_APPROVAL"
+    # Pending review reaches the accountant; the maker does not get an echo.
+    assert finance.get("/api/v1/notifications/summary").json["unread_count"] == 1
+    assert client.get("/api/v1/notifications/summary").json["unread_count"] == 0
     again=client.post("/api/v1/expenses",headers=csrf(client),json=payload)
     assert again.status_code==200
     wrong=client.post("/api/v1/expenses",headers=csrf(client),json={
@@ -30,6 +33,8 @@ def test_expenses_require_independent_approval_and_reversible_audit(app):
         json={"decision":"APPROVE","reason":"Supplier invoice and work order checked"})
     assert approved.status_code==200,approved.json
     assert approved.json["expense"]["status"]=="APPROVED"
+    # The independent decision reaches the original submitter.
+    assert client.get("/api/v1/notifications/summary").json["unread_count"] == 1
     assert client.get("/api/v1/reports/summary?month=2026-11").json["expenses_in_period_ugx"]==78000
     refused=finance.post("/api/v1/expenses/"+expense_id+"/reverse",headers=csrf(finance),
         json={"reason":"Wrong amount"})
