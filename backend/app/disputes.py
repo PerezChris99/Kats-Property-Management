@@ -110,6 +110,7 @@ def comment_on_dispute(dispute_id):
     db.session.add(item)
     record.updated_at=datetime.now(timezone.utc)
     audit(user,"dispute.comment","tenancy_dispute",record.id)
+    db.session.flush()  # Ensure the new event's ID exists for deduplication.
     from .notifications import notify_operational_event
     if user.role == "TENANT":
         notify_operational_event(
@@ -148,6 +149,7 @@ def decide_dispute(user,dispute_id):
         comment=comment,previous_status=previous,new_status=state)
     db.session.add(event)
     audit(user,"dispute.status","tenancy_dispute",record.id,previous=previous,new=state)
+    db.session.flush()  # Ensure the decision-event ID exists.
     from .notifications import notify_operational_event
     account = db.session.query(Tenant.user_id).filter_by(id=record.tenant_id).scalar()
     if account:
