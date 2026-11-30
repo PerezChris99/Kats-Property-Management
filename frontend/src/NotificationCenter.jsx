@@ -5,6 +5,10 @@ import { api } from './lib/api';
 import { isNewUnread } from './notificationLogic.mjs';
 
 const POLL_MS = 30000;
+// Ephemeral per-account cursor and one shared Web Audio context survive SPA
+// navigation, but are never written to disk or sent to another account.
+const lastCursorByAccount = new Map();
+let sharedAudioContext = null;
 const preferenceKey = (accountId) => 'kats:notification-sound:' + accountId;
 function savedPreference(accountId) {
   try { return window.localStorage.getItem(preferenceKey(accountId)) === 'on'; }
@@ -47,7 +51,9 @@ export function NotificationCenter({ accountId }) {
   const unlockAudio = useCallback(async () => {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) throw new Error('Audio alerts are not supported by this browser.');
-    if (!audio.current || audio.current.state === 'closed') audio.current = new Audio();
+    if (!sharedAudioContext || sharedAudioContext.state === 'closed')
+      sharedAudioContext = new Audio();
+    audio.current = sharedAudioContext;
     await audio.current.resume();
     if (audio.current.state !== 'running') throw new Error('Tap to allow notification sound.');
     return audio.current;
@@ -67,7 +73,8 @@ export function NotificationCenter({ accountId }) {
 
   useEffect(() => {
     let active = true;
-    baseline.current = undefined;
+    baseline.current = lastCursorByAccount.get(accountId);
+    audio.current = sharedAudioContext;
     inFlight.current = false;
     setCount(0);
     async function poll() {
@@ -83,10 +90,12 @@ export function NotificationCenter({ accountId }) {
         if (baseline.current === undefined) {
           // Existing unread history is never mistaken for a new arrival.
           baseline.current = latest;
+          lastCursorByAccount.set(accountId, latest);
           return;
         }
         if (isNewUnread(latest, baseline.current)) {
           baseline.current = latest;
+          lastCursorByAccount.set(accountId, latest);
           setHint('A new notification has arrived.');
           if (soundAllowed.current && document.visibilityState === 'visible' &&
               audio.current?.state === 'running') {
@@ -122,8 +131,6 @@ export function NotificationCenter({ accountId }) {
     const timer = window.setTimeout(() => setHint(''), 4800);
     return () => window.clearTimeout(timer);
   }, [hint]);
-
-  useEffect(() => () => { void audio.current?.close().catch(() => {}); }, []);
 
   async function toggleSound() {
     setHint('');
