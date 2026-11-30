@@ -1197,7 +1197,9 @@ def test_incoming_owner_notification_sound_and_inbox(browser):
                 "/api/v1/notifications/summary" in r.url and r.status == 200):
             page.locator(".pm-demo-owner").click()
         expect(page).to_have_url(re.compile(r"/dashboard$"))
-        expect(page.get_by_role("link", name=re.compile("Notifications"))).to_be_visible()
+        page.wait_for_timeout(250)  # Allow initial unread snapshot to become the silent baseline.
+        expect(page.locator(".kats-notification-center")
+               .get_by_role("link", name=re.compile("Notifications"))).to_be_visible()
         expect(page.get_by_role("button", name="Enable notification sound")).to_be_visible()
         page.get_by_role("button", name="Enable notification sound").click()
         expect(page.get_by_role("button", name="Mute notification sound")).to_be_visible()
