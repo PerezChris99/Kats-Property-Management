@@ -3,6 +3,7 @@ import { WorkspaceNavigation, WorkspaceSectionTabs } from './WorkspaceNavigation
 import { QuickActionsPalette } from './QuickActionsPalette';
 import { VictoryLink } from './VictoryLink';
 import { PwaInstallButton } from './PwaInstallButton';
+import { NotificationCenter } from './NotificationCenter';
 import { AppUpdateNotice, CheckAppUpdatesButton } from './AppUpdateNotice';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 const LandlordAnalytics = lazy(() => import('./charts/WorkspaceAnalytics').then(m => ({default:m.LandlordAnalytics})));
@@ -783,7 +784,7 @@ function Portal({ user, logout, systemReady }) {
           <span>Workspace <span aria-hidden="true">/</span> {pageTitle}</span>
           <strong>{pageTitle}</strong>
         </div>
-        <div className="portal-header-tools"><QuickActionsPalette pages={nav}/><CheckAppUpdatesButton/><PwaInstallButton/><span className={'portal-system-state ' + (systemReady === true ? 'is-connected' : systemReady === false ? 'is-disconnected' : '')} role="status"><span className="portal-status-dot" aria-hidden="true"/>{systemReady === null ? 'Checking API' : systemReady ? 'System connected' : 'API unavailable'}</span><div className="portal-identity" title={user.full_name}>
+        <div className="portal-header-tools"><QuickActionsPalette pages={nav}/><NotificationCenter key={user.id} accountId={user.id}/><CheckAppUpdatesButton/><PwaInstallButton/><span className={'portal-system-state ' + (systemReady === true ? 'is-connected' : systemReady === false ? 'is-disconnected' : '')} role="status"><span className="portal-status-dot" aria-hidden="true"/>{systemReady === null ? 'Checking API' : systemReady ? 'System connected' : 'API unavailable'}</span><div className="portal-identity" title={user.full_name}>
           <span className="identity-avatar" aria-hidden="true">{user.full_name.trim().charAt(0).toUpperCase()}</span>
           <span><strong>{user.full_name}</strong><small>{user.role.replaceAll('_', ' ')}</small></span>
         </div></div>
