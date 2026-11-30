@@ -78,6 +78,12 @@ def open_dispute():
     db.session.add(DisputeEvent(dispute_id=record.id,actor_id=user.id,
         event="OPENED",comment=details,new_status="OPEN"))
     audit(user,"dispute.opened","tenancy_dispute",record.id,lease_id=lease.id,kind=kind)
+    from .notifications import notify_operational_event
+    notify_operational_event(
+        "dispute-opened:" + record.id, "DISPUTE_NEW",
+        "Tenancy dispute submitted", "A tenancy dispute requires staff review.",
+        roles=("OWNER", "MANAGER", "SUPER_ADMIN"),
+        exclude_user_id=user.id)
     db.session.commit()
     return jsonify(dispute=serialize(record,"id","lease_id","kind","title","status","created_at"),
         notice="An internal dispute record is not a court filing or official notice."),201
@@ -104,6 +110,19 @@ def comment_on_dispute(dispute_id):
     db.session.add(item)
     record.updated_at=datetime.now(timezone.utc)
     audit(user,"dispute.comment","tenancy_dispute",record.id)
+    from .notifications import notify_operational_event
+    if user.role == "TENANT":
+        notify_operational_event(
+            "dispute-comment:" + item.id, "DISPUTE_REPLY",
+            "New tenancy dispute message", "A tenant replied to a dispute.",
+            roles=("OWNER", "MANAGER", "SUPER_ADMIN"))
+    else:
+        account = db.session.query(Tenant.user_id).filter_by(id=record.tenant_id).scalar()
+        if account:
+            notify_operational_event(
+                "dispute-comment:" + item.id, "DISPUTE_REPLY",
+                "New dispute response", "A staff member replied to your dispute.",
+                user_ids=(account,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(event=serialize(item,"id","event","created_at")),201
 
@@ -129,6 +148,14 @@ def decide_dispute(user,dispute_id):
         comment=comment,previous_status=previous,new_status=state)
     db.session.add(event)
     audit(user,"dispute.status","tenancy_dispute",record.id,previous=previous,new=state)
+    from .notifications import notify_operational_event
+    account = db.session.query(Tenant.user_id).filter_by(id=record.tenant_id).scalar()
+    if account:
+        notify_operational_event(
+            "dispute-decision:" + event.id, "DISPUTE_UPDATE",
+            "Dispute status updated",
+            "Your tenancy dispute has moved to " + state.replace("_", " ").lower() + ".",
+            user_ids=(account,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(dispute=serialize(record,"id","status","closed_at"),
         notice="Internal disposition only; no cash transfer or legal eviction is executed")
