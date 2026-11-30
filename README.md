@@ -129,6 +129,22 @@ The optional read-only live probe is
 Request-triggered demo jobs can run inline, but **scheduled jobs still require a separate approved scheduler**; an HTTP-only Vercel deployment does not run monthly/daily jobs automatically. Keep Hostwares as the separate
 production system.
 
+## Client presentation cross-check and incoming notifications
+
+See **[Client presentation readiness audit](docs/CLIENT_PRESENTATION_READINESS.md)**.
+The workspace now includes an account-scoped unread notification bell and
+opt-in, low-volume sound for newly arriving operational events. Admins,
+managers, accountants, caretakers and tenants receive only role-appropriate
+records; the browser never automatically plays old notifications on sign-in.
+Audio requires a click to enable and the app to remain open. OS-level
+background push and outbound email/SMS still need approved integrations.
+
+For the later **Redis-free Hostwares option**, deploy with
+`compose.hostwares.pg.yml` and the existing `katsdb://` PostgreSQL
+rate-limiter. Recurring work requires the protected `run-scheduled` commands
+to be configured with an external cron; no hidden Celery/Redis dependency is
+introduced in this alternative.
+
 ## Production and capacity
 
 The baseline can serve a small single-owner operation **subject to real deployment and acceptance testing**. Tens of users are the expected use case; **hundreds of registered users are a capacity objective, not a tested guarantee**. Concurrent traffic, payment volume, report queries and background jobs determine actual limits.
