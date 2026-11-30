@@ -656,6 +656,13 @@ def add_invoice(user):
         from .finance.ledger import post_invoice
         post_invoice(invoice, [(kind, amount) for kind, _, _, _, amount in prepared], actor_id=user.id)
         audit(user, "invoice.issue", "invoice", invoice.id)
+        from .notifications import notify_operational_event
+        recipient_id = db.session.query(Tenant.user_id).filter_by(id=lease.tenant_id).scalar()
+        if recipient_id:
+            notify_operational_event(
+                "invoice-issued:" + invoice.id, "INVOICE_NEW",
+                "New rent invoice", "A new invoice has been issued to your rental account.",
+                user_ids=(recipient_id,), exclude_user_id=user.id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -890,6 +897,11 @@ def add_expense(user):
         db.session.add(ExpenseEvent(expense_id=expense.id,event="RECORDED",
                                     amount_ugx=0,actor_id=user.id,reason="Awaiting independent review"))
         audit(user, "expense.record", "expense", expense.id)
+        from .notifications import notify_operational_event
+        notify_operational_event(
+            "expense-review:" + expense.id, "EXPENSE_REVIEW",
+            "Expense awaiting approval", "An expense entry requires independent review.",
+            roles=("OWNER", "ACCOUNTANT", "SUPER_ADMIN"), exclude_user_id=user.id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -922,6 +934,12 @@ def review_expense(user,expense_id):
         from .finance.ledger import post_expense
         post_expense(expense, actor_id=user.id)
     audit(user,"expense.review","expense",expense.id,decision=decision,reason=reason)
+    from .notifications import notify_operational_event
+    notify_operational_event(
+        "expense-decision:" + expense.id, "EXPENSE_DECISION",
+        "Expense review completed",
+        "Your expense was " + ("approved." if decision == "APPROVE" else "rejected."),
+        user_ids=(expense.created_by,), exclude_user_id=user.id)
     db.session.commit()
     return jsonify(expense=serialize(expense,"id","amount_ugx","status","reviewed_by"),
                    notice="Approved accounting cost, not proof of cash disbursement")
@@ -1568,7 +1586,7 @@ def update_maintenance_status(request_id):
                       if job.tenant_id else None)
     if tenant_account:
         notify_operational_event(
-            "maintenance-status:" + job.id + ":" + target + ":" + previous,
+            "maintenance-status:" + job.id + ":" + datetime.now(timezone.utc).isoformat(),
             "MAINTENANCE_UPDATE",
             "Maintenance request updated",
             "Your maintenance request is now " + target.replace("_", " ").lower() + ".",
