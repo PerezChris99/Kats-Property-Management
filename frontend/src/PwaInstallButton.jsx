@@ -3,6 +3,7 @@ import { Download, Monitor, X } from 'lucide-react';
 
 // Capture beforeinstallprompt as soon as the app module loads. The browser
 // controls eligibility and only permits prompting from a user gesture.
+const INSTALL_FLAG = 'kats.pwa-installed.v1';
 let pendingInstallEvent = null;
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', event => {
@@ -12,14 +13,18 @@ if (typeof window !== 'undefined') {
   });
   window.addEventListener('appinstalled', () => {
     pendingInstallEvent = null;
+    try { window.localStorage.setItem(INSTALL_FLAG, '1'); } catch { /* Browser storage may be disabled. */ }
   });
 }
 
 function isStandalone() {
   if (typeof window === 'undefined') return false;
-  return window.matchMedia('(display-mode: standalone)').matches ||
+  const displayMode = window.matchMedia('(display-mode: standalone)').matches ||
     window.matchMedia('(display-mode: minimal-ui)').matches ||
     window.navigator.standalone === true;
+  let installRecorded = false;
+  try { installRecorded = window.localStorage.getItem(INSTALL_FLAG) === '1'; } catch { /* Ignore unavailable storage. */ }
+  return displayMode || installRecorded;
 }
 
 function isDesktopBrowser() {
@@ -65,7 +70,11 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
   try {
     await installEvent.prompt();
     const choice = await installEvent.userChoice;
-    if (choice?.outcome !== 'accepted') setHelpOpen(true);
+    if (choice?.outcome === 'accepted') {
+      try { window.localStorage.setItem(INSTALL_FLAG, '1'); } catch { /* Browser storage may be disabled. */ }
+    } else {
+      setHelpOpen(true);
+    }
   } catch {
     setHelpOpen(true);
   }

@@ -13,7 +13,8 @@ test('desktop install notice is global and only disappears when installed or dis
   assert.ok(component.includes("window.addEventListener('appinstalled'"));
   assert.ok(component.includes("window.matchMedia('(display-mode: standalone)')"));
   assert.ok(component.includes('setVisible(false)'));
-  assert.ok(!component.includes('localStorage'));
+  assert.ok(component.includes("localStorage.getItem(INSTALL_FLAG) === '1'"));
+  assert.ok(component.includes("localStorage.setItem(INSTALL_FLAG, '1')"));
   assert.ok(component.includes('Shown again next visit until installed'));
 });
 
