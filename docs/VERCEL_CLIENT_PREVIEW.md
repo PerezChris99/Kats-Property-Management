@@ -20,7 +20,10 @@ In Vercel, connect the private GitHub repository
   name once; do not claim that a specific URL exists until Vercel assigns it).
 - **Root Directory: repo root** (`.`), NOT `frontend`; the repo-root
   `vercel.json` declares `services.web` at `frontend/` and `services.api`
-  at `backend/` with `entrypoint: wsgi:app`.
+  at `backend/` with `entrypoint: wsgi:app`. In the Vercel project settings, set
+  Framework Preset to **Services**. The root `vercel.json` pins the web service
+  to `vite` and the API service to `flask`; keep both pins because the backend
+  also contains a Dockerfile for the separate Hostwares deployment.
 - Git production branch: `main`. Treat Vercel's `production` *target* as
   a **fictional-data review site** in business terms, not the actual business
   launch. `perez` PRs can produce protected preview builds before merging.
