@@ -9,6 +9,8 @@ test('desktop install notice is global and only disappears when installed or dis
   const component = read('src/PwaInstallButton.jsx');
   assert.ok(app.includes("import { PwaInstallNotice } from './PwaInstallButton';"));
   assert.ok(app.includes('<PwaInstallNotice/>'));
+  assert.ok(component.includes('role="region" aria-live="polite"'));
+  assert.equal(component.includes('role="status"'), false);
   assert.ok(component.includes("window.addEventListener('beforeinstallprompt'"));
   assert.ok(component.includes("window.addEventListener('appinstalled'"));
   assert.ok(component.includes("window.matchMedia('(display-mode: standalone)')"));

@@ -96,7 +96,7 @@ export function PwaInstallNotice() {
 
   if (!visible || installed || !isDesktopBrowser()) return null;
 
-  return <aside className="kats-pwa-install-notice" aria-label="Install KATS desktop app" role="status" aria-live="polite">
+  return <aside className="kats-pwa-install-notice" aria-label="Install KATS desktop app" role="region" aria-live="polite">
     <div className="kats-pwa-install-heading">
       <span className="kats-pwa-install-icon"><Monitor size={18} aria-hidden="true"/></span>
       <div><strong>Install KATS on your desktop</strong><small>Open your property workspace in its own app window.</small></div>

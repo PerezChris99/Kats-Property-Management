@@ -392,7 +392,7 @@
 /* Desktop PWA installation notice. It is in-app UI, not a browser permission
    prompt; the native install sheet only opens after an explicit click. */
 .kats-pwa-install-notice {
-  position:fixed;z-index:10020;right:clamp(14px,2.5vw,30px);
+  position:fixed;z-index:10020;left:clamp(14px,2.5vw,30px);
   bottom:calc(18px + env(safe-area-inset-bottom,0px));
   width:min(408px,calc(100vw - 28px));
   padding:17px 18px 15px;
@@ -433,7 +433,7 @@
 }
 .kats-pwa-install-notice :is(button:focus-visible) {outline:2px solid #fff;outline-offset:3px;}
 @media(max-width:520px) {
-  .kats-pwa-install-notice {right:12px;bottom:12px;width:calc(100vw - 24px);}
+  .kats-pwa-install-notice {left:12px;bottom:12px;width:calc(100vw - 24px);}
   .kats-pwa-install-actions {margin-left:0;}
   .kats-pwa-install-help {margin-left:0;}
 }
