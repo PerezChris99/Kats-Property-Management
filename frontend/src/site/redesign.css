@@ -419,7 +419,7 @@
 }
 .kats-public .pm-hero-images {
   inset:-135px -24px;
-  transform:translate3d(var(--pm-parallax-x,0px),var(--pm-parallax-y,0px),0);
+  transform:translate3d(0,var(--pm-parallax-y,0px),0);
   -webkit-backface-visibility:hidden;
   backface-visibility:hidden;
   will-change:transform;
