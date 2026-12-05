@@ -26,7 +26,9 @@ test('Vercel services preserve backend, same-origin API and SPA paths', () => {
   const frontend=JSON.parse(src('vercel.json'));
   assert.equal(config.services.api.root, 'backend/');
   assert.equal(config.services.api.entrypoint, 'wsgi:app');
+  assert.equal(config.services.api.framework, 'flask');
   assert.equal(config.services.web.root, 'frontend/');
+  assert.equal(config.services.web.framework, 'vite');
   assert.equal(config.rewrites[0].source, '/api/(.*)');
   assert.equal(config.rewrites[0].destination.service, 'api');
   assert.ok(config.rewrites.some(x => x.source === '/readyz'));
@@ -38,8 +40,10 @@ test('Vercel client review remains a real two-service app with strict no-store A
   const root=JSON.parse(src('../vercel.json'));
   const frontend=JSON.parse(src('vercel.json'));
   assert.equal(root.services.web.root, 'frontend/');
+  assert.equal(root.services.web.framework, 'vite');
   assert.equal(root.services.api.root, 'backend/');
   assert.equal(root.services.api.entrypoint, 'wsgi:app');
+  assert.equal(root.services.api.framework, 'flask');
   const source=rule=>root.headers.find(x=>x.source===rule);
   assert.ok(source('/api/(.*)').headers.some(h=>h.key==='Cache-Control'&&h.value.includes('no-store')));
   assert.ok(source('/readyz').headers.some(h=>h.key==='Cache-Control'&&h.value.includes('no-store')));
