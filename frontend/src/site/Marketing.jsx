@@ -156,10 +156,8 @@ function AccessCallout({ user }) {
 }
 function HeroCarousel({ user }) {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
   const [ready, setReady] = useState(() => new Set([0]));
   const heroRef = useRef(null);
-  const { pathname } = useLocation();
   const raf = useRef(0);
   useEffect(() => {
     // Prioritise the first image (also preloaded in HTML). Load other slides
@@ -186,81 +184,44 @@ function HeroCarousel({ user }) {
     };
   }, []);
   useEffect(() => {
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (reduceMotion.matches || paused) return undefined;
-    const advance = () => {
-      if (document.hidden) return;
-      setIndex(n => {
-        const next = (n + 1) % PHOTOS.length;
-        return ready.has(next) ? next : n;
-      });
-    };
-    const timer = window.setInterval(advance, 5200);
-    return () => window.clearInterval(timer);
-  }, [paused, pathname, ready]);
-  useEffect(() => {
-    // Only the scenery moves. Copy and CTAs stay still for legibility.
-    // One eased, passive RAF loop handles scroll and fine desktop pointer depth.
+    // The photograph stays composed: only a restrained vertical scroll offset
+    // moves, with easing. Pointer wobble and automatic slide changes are omitted.
     const hero = heroRef.current;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!hero || reducedMotion.matches) return undefined;
     let live = true;
-    let x = 0;
-    let y = 0;
-    let pointerX = 0;
-    let pointerY = 0;
+    let offset = 0;
     function tick() {
       raf.current = 0;
       if (!live || document.hidden) return;
       const bounds = hero.getBoundingClientRect();
       if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
-      const scrollDepth = Math.max(0, Math.min(86, -bounds.top * 0.19));
-      const targetX = pointerX;
-      const targetY = scrollDepth + pointerY;
-      x += (targetX - x) * 0.13;
-      y += (targetY - y) * 0.13;
-      hero.style.setProperty('--pm-parallax-x', x.toFixed(2) + 'px');
-      hero.style.setProperty('--pm-parallax-y', y.toFixed(2) + 'px');
-      if (Math.abs(targetX - x) > 0.12 || Math.abs(targetY - y) > 0.12) {
+      const target = Math.max(0, Math.min(38, -bounds.top * 0.09));
+      offset += (target - offset) * 0.09;
+      hero.style.setProperty('--pm-parallax-y', offset.toFixed(2) + 'px');
+      if (Math.abs(target - offset) > 0.08) {
         raf.current = window.requestAnimationFrame(tick);
       }
     }
     const schedule = () => {
       if (!raf.current) raf.current = window.requestAnimationFrame(tick);
     };
-    function onPointerMove(event) {
-      if (event.pointerType !== 'mouse') return;
-      const bounds = hero.getBoundingClientRect();
-      pointerX = (((event.clientX - bounds.left) / bounds.width) - 0.5) * 16;
-      pointerY = (((event.clientY - bounds.top) / bounds.height) - 0.5) * 10;
-      schedule();
-    }
-    function onPointerLeave() {
-      pointerX = 0;
-      pointerY = 0;
-      schedule();
-    }
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     document.addEventListener('visibilitychange', schedule);
-    hero.addEventListener('pointermove', onPointerMove, { passive: true });
-    hero.addEventListener('pointerleave', onPointerLeave);
     schedule();
     return () => {
       live = false;
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       document.removeEventListener('visibilitychange', schedule);
-      hero.removeEventListener('pointermove', onPointerMove);
-      hero.removeEventListener('pointerleave', onPointerLeave);
       window.cancelAnimationFrame(raf.current);
       raf.current = 0;
-      hero.style.removeProperty('--pm-parallax-x');
       hero.style.removeProperty('--pm-parallax-y');
     };
   }, []);
   function move(by) { setIndex(n => { const next = (n + by + PHOTOS.length) % PHOTOS.length; return ready.has(next) ? next : n; }); }
-  return <section ref={heroRef} className="pm-hero" aria-label="Property management introduction" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}>
+  return <section ref={heroRef} className="pm-hero" aria-label="Property management introduction">
     <div className="pm-hero-images" aria-hidden="true">{PHOTOS.map((item, n) => <div className={'pm-slide' + (n === index ? ' is-current' : '')} key={item.url} style={ready.has(n) ? { backgroundImage: 'url("' + item.url + '")' } : undefined}/>)}</div>
     <div className="pm-hero-shade"/>
     <div className="pm-hero-inner"><div className="pm-hero-copy"><span className="pm-kicker pm-kicker-light"><span className="pm-spark" /> KATS PROPERTIES · ONE BUSINESS, ONE WORKSPACE</span><h1>From rent due to repairs done. <em>Know what comes next.</em></h1><p>KATS brings our property records, leases, verified rent collections and repairs into one private workspace for Kats Properties staff and tenants. No scattered records, no guessing what comes next.</p><div className="pm-hero-actions"><Link className="pm-cta pm-cta-yellow" to={user ? '/dashboard' : '/request-access'}>{user ? 'Open workspace' : 'Request access'} <ArrowRight size={18}/></Link><Link className="pm-cta pm-cta-ghost" to="/#workflow">How it works</Link></div><div className="pm-hero-points"><span><Check size={15}/> Know what is owed</span><span><Check size={15}/> Follow each repair</span><span><Check size={15}/> One accountable team</span></div></div></div>

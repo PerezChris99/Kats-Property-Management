@@ -1,5 +1,5 @@
 """Presentation analytics are authorized, SQL-aggregated and reproducible."""
-from datetime import date
+from datetime import date, datetime, timezone
 from app.presentation_analytics import month_number, period_args
 from test_workspace_analytics import seeded
 
@@ -65,8 +65,9 @@ def test_chart_drilldown_rejects_tenant_escalation(app, monkeypatch):
         assert result.status_code == 200, result.json
         assert len(result.json["items"]) <= 25
         assert all(item["resource"] == "invoices" for item in result.json["items"])
-    a = tenant.get(base + "metric=net_invoiced&month=2026-10")
-    b = other.get(base + "metric=net_invoiced&month=2026-10")
+    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+    a = tenant.get(base + "metric=net_invoiced&month=" + current_month)
+    b = other.get(base + "metric=net_invoiced&month=" + current_month)
     assert a.status_code == 200 and b.status_code == 200
     assert a.json["items"] != b.json["items"]
 
