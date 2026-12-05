@@ -41,14 +41,15 @@ test('Ugandan property photos have verified file sources, license and visible at
   assert.equal(css.includes('images.unsplash.com'), false);
 });
 
-test('the carousel uses smooth layer parallax, independent slides and reduced-motion protections', () => {
+test('the carousel remains stable until manually changed, with scroll parallax and reduced-motion protections', () => {
   const ui = read('src/site/Marketing.jsx');
   const css = read('src/site/site.css');
   assert.ok(ui.includes('ref={heroRef}'));
   assert.ok(ui.includes("window.requestAnimationFrame(tick)"));
   assert.ok(ui.includes("hero.style.setProperty('--pm-parallax-y'"));
   assert.ok(ui.includes("window.matchMedia('(prefers-reduced-motion: reduce)')"));
-  assert.ok(ui.includes('setInterval(advance, 5200)'));
+  assert.equal(ui.includes('setInterval(advance, 5200)'), false, 'automatic slide changes are disabled');
+  assert.ok(ui.includes('function move(by)'), 'manual slide navigation remains available');
   assert.equal(ui.includes('setParallax'), false);
   assert.ok(css.includes('translate3d(0,var(--pm-parallax-y,0px),0)'));
   assert.ok(css.includes('prefers-reduced-motion:reduce'));
@@ -149,14 +150,15 @@ test('workspace dashboard uses live response, not placeholder statistics', () =>
 });
 
 
-test('landing hero scenery has smooth parallax and reduced-motion protection', () => {
+test('landing hero scenery has restrained vertical parallax without pointer wobble', () => {
   const ui = read('src/site/Marketing.jsx');
   const css = read('src/site/redesign.css');
-  assert.ok(ui.includes("hero.style.setProperty('--pm-parallax-x'"));
   assert.ok(ui.includes("hero.style.setProperty('--pm-parallax-y'"));
   assert.ok(ui.includes("window.addEventListener('scroll', schedule, { passive: true })"));
-  assert.ok(ui.includes("hero.addEventListener('pointermove', onPointerMove"));
-  assert.ok(css.includes('translate3d(var(--pm-parallax-x,0px),var(--pm-parallax-y,0px),0)'));
+  assert.equal(ui.includes("hero.addEventListener('pointermove'"), false);
+  assert.ok(ui.includes('Math.min(38, -bounds.top * 0.09)'));
+  assert.ok(css.includes('translate3d(0,var(--pm-parallax-y,0px),0)'));
+  assert.equal(css.includes('--pm-parallax-x'), false);
   assert.ok(css.includes('.kats-public .pm-hero-copy {position:relative;z-index:2;}'));
   assert.ok(css.includes('prefers-reduced-motion:reduce'));
 });

@@ -1,0 +1,166 @@
+# KATS — Mukono District demo database
+
+## Purpose and safety boundary
+
+This is a synthetic acceptance dataset for the dedicated Neon branch named
+\`mukono-demo\` in project \`katsproperty-demo\`. It is not customer data, not
+a live property register, and not a production backup. Names, contact values,
+property names, rooms, leases, payments and expenses are generated solely for
+testing. Phone fields use a DEMO marker and email addresses use the reserved
+.invalid suffix.
+
+The seeder refuses any database other than the exact project, branch, hostname
+and database name. It also refuses a non-empty operational database, a
+production environment, non-verified TLS, or enabled MTN MoMo, Airtel Money or
+EFRIS flags. Re-running it does not reset passwords or overwrite a complete
+existing dataset.
+
+## Dataset
+
+The intended seeded counts are:
+
+| Record type | Count |
+| --- | ---: |
+| Staff demo logins | 5 |
+| Tenant demo logins | 100 |
+| Properties | 10 |
+| Rooms | 120 |
+| Occupied / vacant rooms | 100 / 20 |
+| Linked tenants and active leases | 100 / 100 |
+| Monthly rent invoices | 200 |
+| Payment records | Deterministic based on invoice state |
+| Maintenance requests | 25 |
+| Expenses | 20 |
+| Routine inspections | 10 |
+
+Properties are located in Mukono District administrative areas:
+
+- Mukono Central Division and Goma Division / Seeta corridor
+- Seeta-Namuganga, Nakisunga, Nama and Kyampisi
+- Kasawo, Nagojje and Ntunda
+- Katosi Town Council
+
+All property addresses end with Mukono District, Uganda. Rent is represented
+in whole UGX. The synthetic bands distinguish single rooms, self-contained
+units, one-bedroom and two-bedroom rooms, and are illustrative rather than
+a statement of the actual rent for any property. Recent Mukono/Jinja Road
+guides report indicative monthly rents around UGX 350,000 for studios,
+UGX 500,000 for one-bedroom units and UGX 750,000 for two-bedroom units;
+a Stanbic Properties market baseline separately reports Mukono Municipality
+medians of UGX 500,000 for two-bedroom and UGX 600,000 for three-bedroom
+apartments. Local rents vary by building, furnishing, condition and exact
+location.
+
+## Run once on the isolated branch
+
+1. In Neon, select project \`katsproperty-demo\`, branch \`mukono-demo\`,
+   database \`katsproperty\`. Do not select the main/default branch.
+2. In the Neon console, obtain a connection string for the database owner.
+   Use certificate verification: \`sslmode=verify-full\`. Do not paste that
+   connection string into source control, this chat, or the public repository.
+3. Run the following from a protected local operator shell. Substitute the
+   owner connection string locally; never put it in a committed file.
+
+\`\`\`bash
+export APP_ENV=staging
+export KATS_MUKONO_DEMO_SEED=1
+export KATS_MUKONO_NEON_PROJECT_ID=little-mountain-04838983
+export KATS_MUKONO_NEON_BRANCH_ID=br-fancy-field-bcowfi2x
+export DATABASE_URL='postgresql+psycopg://OWNER:SECRET@APPROVED_NEON_HOST/katsproperty?sslmode=verify-full'
+export MTN_MOMO_ENABLED=false
+export AIRTEL_MONEY_ENABLED=false
+export EFRIS_ENABLED=false
+
+# Migrations must run with the owner/migration credential, not the web role.
+cd backend
+python -m flask --app wsgi db upgrade
+python -m flask --app wsgi seed-permissions
+cd ..
+python ops/seed_mukono_demo.py
+\`\`\`
+
+The script generates a different high-entropy password for every seeded
+account and writes the login sheet to
+\`.local/mukono-demo-credentials.txt\`. The file is excluded by the repository
+\`.gitignore\` and is created with owner-only read/write permissions. Keep it
+off GitHub, deployment artifacts and shared public drives. The script never
+prints passwords to the terminal. Existing accounts are not reset on rerun;
+use the recovery process if a credential sheet is lost.
+
+## Demo account identities
+
+| Role | Login |
+| --- | --- |
+| OWNER | \`owner@demo.mukono.kats.invalid\` |
+| SUPER_ADMIN | \`superadmin@demo.mukono.kats.invalid\` |
+| MANAGER | \`manager@demo.mukono.kats.invalid\` |
+| ACCOUNTANT | \`accountant@demo.mukono.kats.invalid\` |
+| CARETAKER | \`caretaker@demo.mukono.kats.invalid\` |
+| TENANT | \`tenant001@demo.mukono.kats.invalid\` through \`tenant100@demo.mukono.kats.invalid\` |
+
+Open \`/login\` and use the matching email/password pair in the private login
+sheet. All passwords are individually generated and stored as Argon2 hashes
+in PostgreSQL. The seeded accounts are test-only and must never be used for
+real occupants or staff.
+
+The seeder also creates the route Permission and RolePermission registry.
+Production remains invitation-only: \`PUBLIC_REGISTRATION_ENABLED=false\`.
+Do not enable public registration to create tenants.
+
+## Connect the web app
+
+Vercel project creation is a separate account action. Use a commercial team
+with project-creation permission; the current connected Hobby team rejected
+project creation. Once permitted:
+
+- Import \`PerezChris99/Kats-Property-Management\`.
+- Set Root Directory to repository root, not \`frontend/\` or \`backend/\`.
+- Set Framework Preset to Services.
+- Preserve the service roots in root \`vercel.json\`: Vite in \`frontend/\`,
+  Flask in \`backend/\`, same-origin \`/api/*\` routing.
+- Set production/preview environment variables in the encrypted Vercel
+  project settings, not in source files.
+- Set \`DATABASE_URL\` to a separate restricted \`kats_runtime\` role on this
+  branch. Never run the web app with the database owner. The runtime account
+  must not be superuser, must not have BYPASSRLS, and must not own the tables.
+- For Vercel runtime use a Neon pooler URL when enabled, with
+  \`DB_POOL_SIZE=1\`, \`DB_MAX_OVERFLOW=0\`, and a constrained connection budget.
+- Set distinct random \`SECRET_KEY\`, \`JWT_SECRET_KEY\` and a valid
+  \`MFA_ENCRYPTION_KEY\`; \`COOKIE_SECURE=true\`; exact HTTPS
+  \`CORS_ORIGINS\` / \`TRUSTED_HOSTS\`; \`PUBLIC_REGISTRATION_ENABLED=false\`;
+  \`RATELIMIT_STORAGE_URI=katsdb://\`; \`KATS_TASK_MODE=inline\`.
+- Keep payment and fiscal integrations disabled until separately onboarded.
+  SMTP, private object storage and scanning are also separate integrations.
+
+The seeded login accounts can be used after the Vercel app is connected to
+this branch and the deployment reports ready. A successful migration or
+GitHub build alone does not prove that the deployed app can reach PostgreSQL.
+
+## Authentication, authorization and PWA
+
+The app uses Argon2id password hashing, HttpOnly JWT cookies, CSRF protection,
+revocable refresh sessions, MFA support and a database-backed route
+Permission/RolePermission registry. The seeder installs the route grants for
+the current route decorators without overwriting existing grants. Test each
+role separately and confirm tenants cannot read or mutate another tenant's
+records.
+
+The PWA manifest, standalone display mode, icon set and service worker already
+exist. The desktop install notice now appears on fresh visits unless the app
+is detected as installed; closing it only hides it for the current visit.
+The native installation prompt is displayed only after the visitor clicks
+Install, because browsers require a user gesture. Chrome/Edge use the native
+prompt when available; other desktop browsers get installation instructions.
+Private API responses are not cached by the service worker.
+
+## Before handing it to the client
+
+- Verify the isolated Neon branch has schema head and the expected row counts.
+- Use the app's release preflight against a restricted runtime database role.
+- Test one login from every role, logout/session revocation and cross-tenant
+  denial.
+- Verify rent totals, invoice/payment state and ledger consistency.
+- Test the actual desktop install prompt on Chrome or Edge over HTTPS, plus
+  standalone launch and update behavior.
+- Do not import real tenant details, banking data, URA receipts or mobile-money
+  transactions into the synthetic dataset.

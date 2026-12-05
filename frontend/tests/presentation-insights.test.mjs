@@ -58,7 +58,7 @@ test('command palette respects route permissions and the workspace shares its in
   assert.ok(command.includes('allowed.includes(item.path.slice(1))'), 'local role-based route list');
   assert.ok(command.includes('createPortal('), 'modal escapes header blur');
   assert.ok(command.includes('aria-modal="true"') && command.includes('Escape'));
-  assert.ok(app.includes('<PwaInstallButton/>'), 'all signed-in workspaces share the install control');
+  assert.ok(app.includes('<PwaInstallNotice/>'), 'all pages share the global desktop install notice');
   assert.ok(install.includes('beforeinstallprompt'));
   assert.equal(manifest.start_url, '/dashboard');
   assert.equal(manifest.display, 'standalone');
