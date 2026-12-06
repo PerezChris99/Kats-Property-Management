@@ -66,6 +66,7 @@ export APP_ENV=staging
 export KATS_MUKONO_DEMO_SEED=1
 export KATS_MUKONO_NEON_PROJECT_ID=little-mountain-04838983
 export KATS_MUKONO_NEON_BRANCH_ID=br-fancy-field-bcowfi2x
+export KATS_MUKONO_DEMO_PASSWORD='Mukono-Synthetic-Demo-2026!'
 export DATABASE_URL='postgresql+psycopg://OWNER:SECRET@APPROVED_NEON_HOST/katsproperty?sslmode=verify-full'
 export MTN_MOMO_ENABLED=false
 export AIRTEL_MONEY_ENABLED=false
@@ -79,13 +80,42 @@ cd ..
 python ops/seed_mukono_demo.py
 \`\`\`
 
-The script generates a different high-entropy password for every seeded
-account and writes the login sheet to
-\`.local/mukono-demo-credentials.txt\`. The file is excluded by the repository
-\`.gitignore\` and is created with owner-only read/write permissions. Keep it
-off GitHub, deployment artifacts and shared public drives. The script never
-prints passwords to the terminal. Existing accounts are not reset on rerun;
-use the recovery process if a credential sheet is lost.
+All 105 synthetic accounts use one explicitly public demo password, supplied
+as `KATS_MUKONO_DEMO_PASSWORD` at seed time. This is deliberate: the same
+password is displayed on the public demo sign-in panel, and account selection
+fills the standard email/password form. The normal `/auth/login` flow still
+verifies each Argon2id hash and issues the same protected JWT/CSRF session as
+any other account. Never reuse this demo password for real accounts.
+
+The script writes the account roster to
+`.local/mukono-demo-credentials.txt`. The file is excluded by the repository
+`.gitignore` and is created with owner-only read/write permissions. It
+includes the shared public demo password for operator reference. Existing
+accounts are not reset on rerun; use the recovery process if the credential
+sheet is lost.
+
+## Provision through GitHub Actions
+
+For an operator-run provisioning path without putting the Neon URL in a local
+file or Git, configure the repository's GitHub Environment:
+
+1. Open **Settings → Environments** and create an environment named
+   `mukono-demo`.
+2. Add an environment secret named `KATS_MUKONO_DATABASE_URL`. Its value must
+   be the connection string for the `katsproperty` database on the exact
+   `mukono-demo` branch, using `sslmode=verify-full`. Do not use the archived
+   default branch or the eventual Vercel runtime role.
+3. After this PR is merged to `main`, open **Actions → Provision Mukono demo
+   database → Run workflow** and enter `MUKONO-DEMO-BRANCH` in the confirmation
+   field. The workflow runs Alembic migrations, seeds role permissions, writes
+   the 105-account dataset, then checks tenant links and ledger balance.
+4. Confirm the workflow summary reports `verified: true` before connecting a
+   Vercel runtime role.
+
+The workflow intentionally does not run on every push and does not deploy
+anything. It is pinned to this dedicated Neon branch and is safe to rerun only
+when the existing full Mukono seed is present; it refuses partial or unrelated
+datasets.
 
 ## Demo account identities
 
@@ -98,10 +128,11 @@ use the recovery process if a credential sheet is lost.
 | CARETAKER | \`caretaker@demo.mukono.kats.invalid\` |
 | TENANT | \`tenant001@demo.mukono.kats.invalid\` through \`tenant100@demo.mukono.kats.invalid\` |
 
-Open \`/login\` and use the matching email/password pair in the private login
-sheet. All passwords are individually generated and stored as Argon2 hashes
-in PostgreSQL. The seeded accounts are test-only and must never be used for
-real occupants or staff.
+Open `/login`, search for an account, and select it. The email and shared public demo password are filled into the ordinary sign-in form. Every account stores its own Argon2id hash of the explicitly public test
+password in PostgreSQL. The sign-in panel exposes all 105 emails, staff roles
+and tenant identities, with a search field and a button that pre-fills the
+normal login form. The seeded accounts are test-only and must never be used
+for real occupants or staff.
 
 The seeder also creates the route Permission and RolePermission registry.
 Production remains invitation-only: \`PUBLIC_REGISTRATION_ENABLED=false\`.
@@ -109,9 +140,9 @@ Do not enable public registration to create tenants.
 
 ## Connect the web app
 
-Vercel project creation is a separate account action. Use a commercial team
-with project-creation permission; the current connected Hobby team rejected
-project creation. Once permitted:
+Vercel project creation is a separate account action. Use a Pro/Enterprise
+commercial team with project-creation permission; Hobby is personal and
+non-commercial only. Once the account is on an appropriate plan:
 
 - Import \`PerezChris99/Kats-Property-Management\`.
 - Set Root Directory to repository root, not \`frontend/\` or \`backend/\`.
@@ -123,6 +154,10 @@ project creation. Once permitted:
 - Set \`DATABASE_URL\` to a separate restricted \`kats_runtime\` role on this
   branch. Never run the web app with the database owner. The runtime account
   must not be superuser, must not have BYPASSRLS, and must not own the tables.
+- Set Vercel's frontend build variables `VITE_KATS_PUBLIC_DEMO=true` and
+  `VITE_KATS_DEMO_PASSWORD=Mukono-Synthetic-Demo-2026!` to exactly the same
+  public demo password used by `KATS_MUKONO_DEMO_PASSWORD` during seed. It is intentionally public,
+  only for the .invalid synthetic dataset.
 - For Vercel runtime use a Neon pooler URL when enabled, with
   \`DB_POOL_SIZE=1\`, \`DB_MAX_OVERFLOW=0\`, and a constrained connection budget.
 - Set distinct random \`SECRET_KEY\`, \`JWT_SECRET_KEY\` and a valid

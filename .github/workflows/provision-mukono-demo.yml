@@ -1,0 +1,73 @@
+name: Provision Mukono demo database
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_target:
+        description: "Type MUKONO-DEMO-BRANCH to confirm the isolated Neon target"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kats-mukono-demo-provisioning
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    if: ${{ github.event.inputs.confirm_target == 'MUKONO-DEMO-BRANCH' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: mukono-demo
+    env:
+      APP_ENV: staging
+      KATS_MUKONO_DEMO_SEED: "1"
+      KATS_MUKONO_NEON_PROJECT_ID: little-mountain-04838983
+      KATS_MUKONO_NEON_BRANCH_ID: br-fancy-field-bcowfi2x
+      KATS_MUKONO_DEMO_PASSWORD: Mukono-Synthetic-Demo-2026!
+      KATS_MUKONO_CREDENTIALS_FILE: .local/mukono-demo-credentials.txt
+      DATABASE_URL: ${{ secrets.KATS_MUKONO_DATABASE_URL }}
+      MTN_MOMO_ENABLED: "false"
+      AIRTEL_MONEY_ENABLED: "false"
+      EFRIS_ENABLED: "false"
+    steps:
+      - name: Check the explicit confirmation and required database secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ github.event.inputs.confirm_target }}" = "MUKONO-DEMO-BRANCH"
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Add the KATS_MUKONO_DATABASE_URL environment secret to GitHub Environment mukono-demo."
+            exit 1
+          fi
+
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python -m pip install --disable-pip-version-check -r backend/requirements.txt
+
+      - name: Apply the complete Alembic migration chain
+        working-directory: backend
+        run: python -m flask --app wsgi db upgrade
+
+      - name: Ensure route-level role permissions
+        working-directory: backend
+        run: python -m flask --app wsgi seed-permissions
+
+      - name: Seed the 105 synthetic Mukono accounts and operating dataset
+        run: python ops/seed_mukono_demo.py
+
+      - name: Verify accounts, tenancy links, invoices and balanced ledgers
+        run: python ops/verify_mukono_demo.py

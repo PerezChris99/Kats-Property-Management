@@ -16,7 +16,7 @@ source changes.
 In Vercel, connect the private GitHub repository
 `PerezChris99/Kats-Property-Management` under the approved account:
 
-- Project name: e.g. `kats-properties-client-review` (choose the real project
+- Project name: e.g. `katspropertymanageent` (choose the real project
   name once; do not claim that a specific URL exists until Vercel assigns it).
 - **Root Directory: repo root** (`.`), NOT `frontend`; the repo-root
   `vercel.json` declares `services.web` at `frontend/` and `services.api`
@@ -115,8 +115,7 @@ python -m flask --app wsgi seed-permissions
 cd ..
 ```
 
-The repository also includes `ops/seed_neon_demo.py` for an *optional one-time*
-31-account entirely fictional dataset. **Only** use its guarded
+The repository also includes `ops/seed_mukono_demo.py` for the one-time 105-account synthetic Mukono dataset. **Only** use its guarded
 `APP_ENV=staging`, `KATS_PUBLIC_DEMO_SEED=1` mode against a dedicated,
 already migrated `katsproperty` Neon database after inspecting the seed
 guard and verifying that the database has no real records. Supply
@@ -124,15 +123,17 @@ guard and verifying that the database has no real records. Supply
 via the secrets manager and run:
 
 ```bash
-python ops/seed_neon_demo.py
+python ops/seed_mukono_demo.py
 ```
 
 This demo password is **not** an administrator/business secret. If the public
 demo selector is explicitly enabled, the same value goes into
 `VITE_KATS_DEMO_PASSWORD`, which is **embedded in browser JavaScript**.
 That setting is only acceptable for fictitious accounts in a protected demo,
-never real users. By default keep `VITE_KATS_PUBLIC_DEMO=false` and invite
-specifically approved testers instead.
+never real users. On the Mukono client-demo deployment, enable `VITE_KATS_PUBLIC_DEMO=true`
+and set `VITE_KATS_DEMO_PASSWORD=Mukono-Synthetic-Demo-2026!`. The same
+value must be used by the seed script. The email addresses are reserved `.invalid`
+demo identities; never reuse the password for real users.
 
 After migration, verify the restricted runtime role, current Alembic revision,
 RLS policies and the shared PostgreSQL limiter with the existing
@@ -153,7 +154,7 @@ deployment environment, including:
 | Shared limits and tasks | `RATELIMIT_STORAGE_URI=katsdb://`, `KATS_TASK_MODE=inline`; PostgreSQL migration 0036 |
 | Secrets | Distinct high-entropy `SECRET_KEY`, `JWT_SECRET_KEY`, plus valid `MFA_ENCRYPTION_KEY` |
 | External payments | All `MTN_MOMO_ENABLED`, `AIRTEL_MONEY_ENABLED`, `EFRIS_ENABLED` **false** |
-| Frontend | `VITE_KATS_PUBLIC_DEMO=false` unless using only the protected fictional demo |
+| Frontend | `VITE_KATS_PUBLIC_DEMO=true` and `VITE_KATS_DEMO_PASSWORD` for the .invalid Mukono demo only |
 
 Vercel automatically injects `VERCEL=1`, `VERCEL_ENV` and `VERCEL_URL`.
 Do **not** set those yourself. KATS validates the exact

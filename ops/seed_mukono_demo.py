@@ -2,8 +2,8 @@
 
 This is an operator-run, one-time seed for the dedicated Neon mukono-demo
 branch only. It refuses any other project, branch, host, database, or non-empty
-operational database. Every password is randomly generated and written only to
-an ignored local credentials file with owner-only permissions.
+operational database. All synthetic accounts share an intentionally public demo
+password that is displayed on the demo sign-in form.
 """
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import os
 import stat
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from secrets import token_urlsafe
 from sys import path as sys_path
 from urllib.parse import parse_qs, urlparse
 
@@ -105,6 +104,9 @@ def validate_target_environment(environ=None):
     for provider in ("MTN_MOMO_ENABLED", "AIRTEL_MONEY_ENABLED", "EFRIS_ENABLED"):
         if env.get(provider, "false").lower() == "true":
             raise RuntimeError("Synthetic demo seeding cannot enable live financial providers")
+    shared_password = env.get("KATS_MUKONO_DEMO_PASSWORD", "")
+    if len(shared_password) < 16 or shared_password.startswith(("REPLACE", "development")):
+        raise RuntimeError("A 16+ character synthetic public demo password is required")
     return parsed
 
 
@@ -170,12 +172,16 @@ def existing_seed_state():
             )
         return False
 
-    expected_emails = {f"{role.lower()}@{EMAIL_DOMAIN}" for role, _, _ in STAFF}
+    expected_emails = {f"{local_part}@{EMAIL_DOMAIN}" for _role, _name, local_part in STAFF}
     expected_emails.update(email_for_tenant(i) for i in range(1, OCCUPIED_TENANTS + 1))
     users = db.session.query(User).all()
     actual_emails = {user.email for user in users}
     if total_users != EXPECTED_USERS or actual_emails != expected_emails:
         raise RuntimeError("Database is not empty and is not the complete Mukono demo; refusing changes")
+    expected_roles = {f"{local_part}@{EMAIL_DOMAIN}": role for role, _name, local_part in STAFF}
+    expected_roles.update({email_for_tenant(i): "TENANT" for i in range(1, OCCUPIED_TENANTS + 1)})
+    if any(not user.is_active or expected_roles.get(user.email) != user.role for user in users):
+        raise RuntimeError("A Mukono demo account is inactive or has an unexpected role; refusing changes")
     counts = {
         "properties": db.session.query(Property.id).count(),
         "rooms": db.session.query(Room.id).count(),
@@ -197,7 +203,8 @@ def ensure_schema():
         "buildings", "floors", "rooms", "tenants", "leases", "invoices",
         "invoice_lines", "payments", "ledger_entries", "maintenance_requests",
         "expenses", "expense_events", "inspections", "caretaker_assignments",
-        "room_state_history", "audit_logs",
+        "room_state_history", "audit_logs", "journal_events", "journal_lines",
+        "gl_accounts", "gl_events", "gl_lines",
     )
     inspector = inspect(db.engine)
     missing = [name for name in expected_tables if not inspector.has_table(name)]
@@ -209,7 +216,7 @@ def ensure_schema():
 
 
 def write_credentials(rows):
-    """Write unique login passwords to a Git-ignored, owner-only local file."""
+    """Write public demo account identities to a Git-ignored local reference file."""
     target = Path(os.getenv(
         "KATS_MUKONO_CREDENTIALS_FILE",
         str(ROOT / ".local" / "mukono-demo-credentials.txt"),
@@ -226,7 +233,7 @@ def write_credentials(rows):
     content = [
         "KATS MUKONO DISTRICT — SYNTHETIC DEMO LOGINS",
         "All names, accounts, records, properties and payment references are fictitious.",
-        "Keep this file private. Never commit or deploy it. Each account has its own random password.",
+        "The shared synthetic demo password is intentionally public and is also shown on the sign-in form.",
         "",
     ]
     content.extend(f"{name}\nRole: {role}\nEmail: {email}\nPassword: {password}\n"
@@ -245,8 +252,9 @@ def write_credentials(rows):
     return target
 
 
-def create_account(hasher, credentials, role, full_name, email):
-    password = token_urlsafe(20)
+def create_account(hasher, credentials, role, full_name, email, password):
+    if len(password) < 16:
+        raise RuntimeError("Shared synthetic demo password is too short")
     user = User(
         full_name=full_name,
         email=email,
@@ -268,6 +276,7 @@ def seed():
 
     with app.app_context(), trusted_worker_scope():
         ensure_schema()
+        demo_password = os.environ["KATS_MUKONO_DEMO_PASSWORD"]
         if existing_seed_state():
             print(
                 "[MUKONO] Complete 105-account dataset already exists. "
@@ -283,7 +292,7 @@ def seed():
         for role, name, local_part in STAFF:
             user = create_account(
                 hasher, credentials, role, name,
-                f"{local_part}@{EMAIL_DOMAIN}",
+                f"{local_part}@{EMAIL_DOMAIN}", demo_password,
             )
             staff_users[role] = user
             if role == "OWNER":
@@ -362,7 +371,7 @@ def seed():
             ]
             name = make_tenant_name(index)
             email = email_for_tenant(index)
-            user = create_account(hasher, credentials, "TENANT", name, email)
+            user = create_account(hasher, credentials, "TENANT", name, email, demo_password)
 
             tenant = Tenant(
                 user_id=user.id,
@@ -423,24 +432,31 @@ def seed():
                 db.session.flush()
                 invoice_count += 1
 
-                db.session.add(InvoiceLine(
+                invoice_line = InvoiceLine(
                     invoice_id=invoice.id,
                     description=f"Monthly rent — {unit_type.lower()} (synthetic)",
                     charge_type="RENT",
                     quantity=1,
                     unit_price_ugx=room.rent_ugx,
                     amount_ugx=room.rent_ugx,
-                ))
+                )
+                db.session.add(invoice_line)
                 db.session.add(LedgerEntry(
                     invoice_id=invoice.id,
                     event="INVOICE_ISSUED",
                     amount_ugx=room.rent_ugx,
                 ))
+                db.session.flush()
+                from app.finance.ledger import post_invoice
+                post_invoice(invoice, [(invoice_line.charge_type, invoice_line.amount_ugx)], actor_id=owner.id)
 
                 if paid:
-                    settled = datetime.now(timezone.utc) - timedelta(
-                        days=(index + month.month + period_index) % 26
-                    )
+                    settlement_day = min(5, today.day) if month == today.replace(day=1) else 5
+                    kampala = timezone(timedelta(hours=3))
+                    settled = datetime(
+                        month.year, month.month, settlement_day, 11,
+                        tzinfo=kampala,
+                    ).astimezone(timezone.utc)
                     payment = Payment(
                         invoice_id=invoice.id,
                         amount_ugx=paid,
@@ -461,6 +477,10 @@ def seed():
                         event="PAYMENT_RECEIVED",
                         amount_ugx=paid,
                     ))
+                    from app.journal import post_receipt_journal
+                    from app.finance.ledger import post_payment
+                    post_receipt_journal(payment)
+                    post_payment(payment, invoice, actor_id=accountant.id)
 
             if index % 4 == 0:
                 maintenance = MaintenanceRequest(
@@ -518,6 +538,8 @@ def seed():
                     actor_id=owner.id,
                     reason="Approved synthetic demo expense",
                 ))
+                from app.finance.ledger import post_expense
+                post_expense(expense, actor_id=owner.id)
 
         for index in range(0, 100, 10):
             user, tenant, lease, room, _prop = tenant_rows[index]
