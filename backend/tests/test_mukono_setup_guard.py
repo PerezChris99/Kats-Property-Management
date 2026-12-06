@@ -91,3 +91,19 @@ def test_refuses_wrong_branch_and_any_enabled_financial_provider():
         assert "AIRTEL_MONEY_ENABLED=false" in str(error)
     else:
         raise AssertionError("live financial provider was accepted")
+
+
+
+def test_private_env_file_loader_preserves_shell_overrides_and_equals(tmp_path):
+    env_file = tmp_path / "mukono-neon.env"
+    env_file.write_text(
+        "# protected local operator settings\n"
+        "APP_ENV=staging\n"
+        "DATABASE_URL=postgresql://role:pass=word@host/katsproperty?sslmode=verify-full\n",
+        encoding="utf-8",
+    )
+    env = {"APP_ENV": "testing"}
+    loaded = MODULE.load_private_env_file(env, env_file)
+    assert loaded == 1
+    assert env["APP_ENV"] == "testing"
+    assert env["DATABASE_URL"].startswith("postgresql://role:pass=word@")
