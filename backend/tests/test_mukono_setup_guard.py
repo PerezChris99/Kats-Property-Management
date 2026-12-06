@@ -159,3 +159,17 @@ def test_refuses_non_pooled_or_unverified_runtime_endpoint():
         assert "KATS_MUKONO_RUNTIME_DATABASE_URL" in str(error)
     else:
         raise AssertionError("unverified runtime TLS was accepted")
+
+
+
+def test_migration_connection_must_use_dedicated_owner_role():
+    env = valid_environment()
+    env["DATABASE_URL"] = env["DATABASE_URL"].replace(
+        "katsproperty_owner", "owner"
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "katsproperty_owner" in str(error)
+    else:
+        raise AssertionError("generic owner role was accepted for migrations")
