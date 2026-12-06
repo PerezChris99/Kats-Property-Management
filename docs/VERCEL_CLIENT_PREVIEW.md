@@ -112,64 +112,56 @@ tables and no `alembic_version` table. Migration and seed have **not** been run.
 | Runtime pooler host | `ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech` |
 | Alembic target | `0038_rent_advances` (current repository head) |
 
-The helper `ops/setup_mukono_neon_demo.py` performs the full ordered operation:
-validate the exact target and staging switches, reject unsafe existing content,
-run the complete Alembic chain (never `create_all`), seed route permissions,
-run the existing Mukono seeder and verify the schema head plus account/property/
-room/lease/invoice counts. It writes the seeder's login sheet to the ignored
-local file `.local/mukono-demo-credentials.txt` with owner-only permissions.
+The helper `ops/setup_mukono_neon_demo.py` applies the complete Alembic
+chain, seeds route permissions, runs the guarded Mukono seeder and verifies
+the schema head and all expected record counts. It refuses to run anywhere
+except the protected GitHub Actions `mukono-demo` environment on branch
+`perez`. **Do not run migrations or acceptance tests on a local machine.**
 
-### Protected operator setup
+### Provision remotely through GitHub Actions
 
-1. Copy `ops/mukono-neon.env.sample` to `ops/mukono-neon.env`. This exact
-   private file is Git-ignored. Replace the database password with the actual
-   owner credential from the Neon Console. Keep the direct host: **do not use
-   the `-pooler` hostname for migrations**. The runner reads this file without
-   echoing values; existing shell variables take precedence.
-2. Install the repository's Python dependencies in a protected operator
-   environment: `python -m pip install -r backend/requirements.txt`.
-3. Run exactly:
+This is a one-time, hosted database operation. The client-facing app remains
+the Vercel preview; GitHub Actions only provisions its isolated Neon database.
 
-   ```bash
-   python ops/setup_mukono_neon_demo.py
-   ```
+1. In the GitHub repository, open **Settings → Environments → mukono-demo**.
+   Add these as environment secrets:
+   - `KATS_MUKONO_DATABASE_URL`: direct Neon connection string for
+     `katsproperty_owner`, using the exact migration host above and
+     `sslmode=verify-full`. Do not use the pooler for migrations.
+   - `KATS_MUKONO_RUNTIME_DATABASE_URL`: a pooled connection string for
+     user `kats_runtime`, on the runtime pooler host above, database
+     `katsproperty`, with `sslmode=verify-full`. Use a fresh random password.
+     Use this exact same secret value later as Vercel Preview `DATABASE_URL`.
+   - `KATS_MUKONO_DEMO_PASSWORD`: the synthetic shared demo password.
+     It is intentionally public and only for fictional `.invalid` accounts.
+2. Open **Actions → Provision Mukono preview database**. Select branch
+   `perez`, enter `MUKONO-DEMO-BRANCH`, and run the workflow.
+3. The hosted job checks out `perez`, applies migrations, seeds the 105
+   synthetic accounts, then verifies all tenancy, invoice, receipt-journal and
+   balanced-ledger invariants. It fails closed on any unexpected target or
+   existing non-demo data. No database password is printed or uploaded.
+4. Wait for the workflow to finish successfully before adding the runtime
+   database URL to the Vercel preview environment. A failed run must be
+   investigated; never delete tables or bypass the guards.
 
-4. A successful run must report Alembic at `0038_rent_advances` and counts of
-   105 users, 10 properties, 120 rooms, 100 tenants, 100 leases and 200
-   invoices. Stop and investigate any guard failure; do not bypass it or
-   delete data to make it pass.
+The workflow uses a protected GitHub Actions Environment and serializes
+provisioning so two seed runs cannot overlap. The credential sheet is written
+only to the short-lived hosted runner and is not committed or published as an
+artifact. The sign-in page already lists the synthetic emails and shared
+password for client review.
 
 ### Separate application runtime role
 
-Do not use `katsproperty_owner`, Neon `owner`, a superuser, or a
-`BYPASSRLS` role in the Flask web application. After migration, create a
-separate login role in the Neon SQL editor while connected as the database
-owner. Use a newly generated secret stored only in the secret manager:
+The hosted provisioning runner creates `kats_runtime` after migration and
+seeding. It takes the password from the separately stored
+`KATS_MUKONO_RUNTIME_DATABASE_URL`, applies table/sequence/default privileges,
+forces `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`, and
+opens a real pooled connection to verify authentication as `kats_runtime`.
+It fails the provisioning run if the role is missing any restriction.
 
-```sql
-CREATE ROLE kats_runtime LOGIN PASSWORD '<new-random-secret>'
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-GRANT CONNECT ON DATABASE katsproperty TO kats_runtime;
-GRANT USAGE ON SCHEMA public TO kats_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kats_runtime;
-GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kats_runtime;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kats_runtime;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime;
-```
-
-Run those statements as `katsproperty_owner`, which owns the migrated objects,
-so the default privileges cover future tables created by that owner. Verify
-`rolsuper=false`, `rolbypassrls=false`, `rolcreaterole=false` and
-`rolcreatedb=false` for `kats_runtime` before using it. If the provider
-console does not allow those grants, stop and resolve the owner-role access;
-never substitute a Neon admin role.
-
-For the Flask application, use the **pooled runtime connection** (not the
-migration connection) and keep `DB_POOL_SIZE=1`,
-`DB_MAX_OVERFLOW=0` for serverless. Run the application's
-`release_preflight` using the restricted role after migration and grants.
+Use the exact same pooled URL stored as the GitHub Environment secret for the
+Vercel Preview `DATABASE_URL`. Keep `DB_POOL_SIZE=1` and
+`DB_MAX_OVERFLOW=0` for serverless.
 
 ### Demo login accounts
 
@@ -188,12 +180,12 @@ It is **not** an owner/staff production credential. Do not connect these
 accounts to real tenant data, real funds, SMTP invitations, payment rails or
 fiscal services.
 
-After this database setup, hosting remains a separate gate. A Vercel GitHub
-preview exists, but the connected Vercel API session cannot inspect the project's
-environment variables and the preview URL has not passed live Flask/Neon login
-acceptance. The Hobby commercial-use restriction must also be resolved before
-business users access it. Do not report the public login as working until the
-restricted runtime URL is configured and the HTTPS/API/DB login checks pass.
+After remote provisioning, configure the restricted runtime URL and preview
+build variables in the Vercel project, redeploy the `perez` preview, and verify
+login/API/DB access through that live URL. No local application run is part of
+this client review. The Hobby commercial-use restriction must be resolved
+before business users access the system; the preview is only for a decision
+whether Kats Properties proceeds or stops.
 
 ## 4. Environment variables
 
@@ -225,30 +217,33 @@ review hostname. All API traffic and cookies remain same-origin.
 
 ## 5. End-to-end acceptance before handing the link to the client
 
-Wait for Vercel to report **READY** and confirm deployment protection access.
-Then verify the actual HTTPS URL:
+Wait for Vercel to report **READY** and use the actual preview URL reported
+by the Vercel GitHub integration. Keep deployment protection enabled and make
+sure the approved reviewer can open the preview. Client acceptance is performed
+directly in that deployed HTTPS browser session; do not start the application
+or run the acceptance flow on localhost.
 
-```bash
-python ops/verify_vercel_preview.py \
-  --url https://YOUR-ACTUAL-REVIEW-HOST.vercel.app \
-  --evidence .local/vercel-client-review-evidence.json
-```
+The repository includes `ops/verify_vercel_preview.py` as a read-only
+deployment verifier for a future protected hosted-runner check. Its existence
+does not mean the deployed app has passed. Do not run it from a local developer
+machine as part of this client review.
 
-The verifier is read-only. It proves real Flask + PostgreSQL `/readyz`
-response (not SPA HTML), request ID, built React asset, deep `/login`
-route, anonymous tenant/owner API isolation, uncached `app-version.json`,
-PWA manifest, 192px/512px PNG icons and a revalidating service worker. It exits nonzero on any
-mismatch. If Vercel deployment protection blocks anonymous verification,
-use an authorized testing method within the owner's environment; **do not
-disable protection merely to make automated checks pass**.
+Once the remote Neon provisioning action succeeds and the Vercel Preview
+environment has the restricted pooled `DATABASE_URL`, application secrets,
+and demo build variables, check the following against the live preview:
 
-Run authenticated manual review separately: approved staff and tenant logins,
-MFA, each role's dashboard, rent/invoices/verified vs recorded payments,
-maintenance mutations, landlord/tenant isolation, session refresh, browser
-and installed PWA, reconnection and **Get new update** after a subsequent
-deployment. Exercise mail, attachments and scheduled jobs only when their
-external services are actually operating. Record defects and signoff without
-real person/tenant information.
+- `/readyz` returns a real Flask + PostgreSQL response rather than SPA HTML.
+- `/login` deep-link and reload work on desktop and mobile.
+- Owner, manager, accountant, caretaker and tenant demo accounts authenticate
+  through the normal Flask login endpoint.
+- Each role sees only its authorized records; tenant-to-tenant isolation holds.
+- Rent/invoice/payment workflows use synthetic data only; payment/fiscal rails
+  remain disabled.
+- PWA installation, offline shell, reconnection and update handling work in
+  the deployed HTTPS origin.
+
+Do not declare the preview ready for client sign-off until the hosted database
+provisioning succeeds and these checks have been completed on the live URL.
 
 ## 6. Transition to Hostwares
 

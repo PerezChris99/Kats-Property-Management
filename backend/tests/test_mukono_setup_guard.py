@@ -17,6 +17,9 @@ def valid_environment():
     spec.loader.exec_module(seed)
     return {
         "APP_ENV": "staging",
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_REPOSITORY": "PerezChris99/Kats-Property-Management",
+        "GITHUB_REF": "refs/heads/perez",
         "KATS_MUKONO_NEON_SETUP": "1",
         "KATS_MUKONO_DEMO_SEED": "1",
         "KATS_MUKONO_NEON_PROJECT_ID": seed.PROJECT_ID,
@@ -26,6 +29,11 @@ def valid_environment():
         "DATABASE_URL": (
             "postgresql+psycopg://katsproperty_owner:local-only@"
             "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech/"
+            "katsproperty?sslmode=verify-full"
+        ),
+        "KATS_MUKONO_RUNTIME_DATABASE_URL": (
+            "postgresql+psycopg://kats_runtime:local-only@"
+            "ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech/"
             "katsproperty?sslmode=verify-full"
         ),
         "MTN_MOMO_ENABLED": "false",
@@ -94,16 +102,74 @@ def test_refuses_wrong_branch_and_any_enabled_financial_provider():
 
 
 
-def test_private_env_file_loader_preserves_shell_overrides_and_equals(tmp_path):
-    env_file = tmp_path / "mukono-neon.env"
-    env_file.write_text(
-        "# protected local operator settings\n"
-        "APP_ENV=staging\n"
-        "DATABASE_URL=postgresql://role:pass=word@host/katsproperty?sslmode=verify-full\n",
-        encoding="utf-8",
+
+def test_provisioner_refuses_local_runs_and_non_perez_refs():
+    env = valid_environment()
+    env["GITHUB_ACTIONS"] = "false"
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "protected GitHub Actions" in str(error)
+    else:
+        raise AssertionError("local operator execution was accepted")
+
+    env = valid_environment()
+    env["GITHUB_REF"] = "refs/heads/main"
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "perez branch" in str(error)
+    else:
+        raise AssertionError("non-perez provisioning branch was accepted")
+
+
+
+def test_refuses_wrong_runtime_database_url():
+    env = valid_environment()
+    env["KATS_MUKONO_RUNTIME_DATABASE_URL"] = env["KATS_MUKONO_RUNTIME_DATABASE_URL"].replace(
+        "kats_runtime", "katsproperty_owner"
     )
-    env = {"APP_ENV": "testing"}
-    loaded = MODULE.load_private_env_file(env, env_file)
-    assert loaded == 1
-    assert env["APP_ENV"] == "testing"
-    assert env["DATABASE_URL"].startswith("postgresql://role:pass=word@")
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_RUNTIME_DATABASE_URL" in str(error)
+    else:
+        raise AssertionError("migration owner was accepted as application runtime")
+
+
+def test_refuses_non_pooled_or_unverified_runtime_endpoint():
+    env = valid_environment()
+    env["KATS_MUKONO_RUNTIME_DATABASE_URL"] = env["KATS_MUKONO_RUNTIME_DATABASE_URL"].replace(
+        "-pooler", ""
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_RUNTIME_DATABASE_URL" in str(error)
+    else:
+        raise AssertionError("direct owner endpoint accepted as runtime")
+
+    env = valid_environment()
+    env["KATS_MUKONO_RUNTIME_DATABASE_URL"] = env["KATS_MUKONO_RUNTIME_DATABASE_URL"].replace(
+        "sslmode=verify-full", "sslmode=require"
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_RUNTIME_DATABASE_URL" in str(error)
+    else:
+        raise AssertionError("unverified runtime TLS was accepted")
+
+
+
+def test_migration_connection_must_use_dedicated_owner_role():
+    env = valid_environment()
+    env["DATABASE_URL"] = env["DATABASE_URL"].replace(
+        "katsproperty_owner", "owner"
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "katsproperty_owner" in str(error)
+    else:
+        raise AssertionError("generic owner role was accepted for migrations")
