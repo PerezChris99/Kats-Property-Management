@@ -217,30 +217,33 @@ review hostname. All API traffic and cookies remain same-origin.
 
 ## 5. End-to-end acceptance before handing the link to the client
 
-Wait for Vercel to report **READY** and confirm deployment protection access.
-Then verify the actual HTTPS URL:
+Wait for Vercel to report **READY** and use the actual preview URL reported
+by the Vercel GitHub integration. Keep deployment protection enabled and make
+sure the approved reviewer can open the preview. Client acceptance is performed
+directly in that deployed HTTPS browser session; do not start the application
+or run the acceptance flow on localhost.
 
-```bash
-python ops/verify_vercel_preview.py \
-  --url https://YOUR-ACTUAL-REVIEW-HOST.vercel.app \
-  --evidence .local/vercel-client-review-evidence.json
-```
+The repository includes `ops/verify_vercel_preview.py` as a read-only
+deployment verifier for a future protected hosted-runner check. Its existence
+does not mean the deployed app has passed. Do not run it from a local developer
+machine as part of this client review.
 
-The verifier is read-only. It proves real Flask + PostgreSQL `/readyz`
-response (not SPA HTML), request ID, built React asset, deep `/login`
-route, anonymous tenant/owner API isolation, uncached `app-version.json`,
-PWA manifest, 192px/512px PNG icons and a revalidating service worker. It exits nonzero on any
-mismatch. If Vercel deployment protection blocks anonymous verification,
-use an authorized testing method within the owner's environment; **do not
-disable protection merely to make automated checks pass**.
+Once the remote Neon provisioning action succeeds and the Vercel Preview
+environment has the restricted pooled `DATABASE_URL`, application secrets,
+and demo build variables, check the following against the live preview:
 
-Run authenticated manual review separately: approved staff and tenant logins,
-MFA, each role's dashboard, rent/invoices/verified vs recorded payments,
-maintenance mutations, landlord/tenant isolation, session refresh, browser
-and installed PWA, reconnection and **Get new update** after a subsequent
-deployment. Exercise mail, attachments and scheduled jobs only when their
-external services are actually operating. Record defects and signoff without
-real person/tenant information.
+- `/readyz` returns a real Flask + PostgreSQL response rather than SPA HTML.
+- `/login` deep-link and reload work on desktop and mobile.
+- Owner, manager, accountant, caretaker and tenant demo accounts authenticate
+  through the normal Flask login endpoint.
+- Each role sees only its authorized records; tenant-to-tenant isolation holds.
+- Rent/invoice/payment workflows use synthetic data only; payment/fiscal rails
+  remain disabled.
+- PWA installation, offline shell, reconnection and update handling work in
+  the deployed HTTPS origin.
+
+Do not declare the preview ready for client sign-off until the hosted database
+provisioning succeeds and these checks have been completed on the live URL.
 
 ## 6. Transition to Hostwares
 
