@@ -112,32 +112,39 @@ tables and no `alembic_version` table. Migration and seed have **not** been run.
 | Runtime pooler host | `ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech` |
 | Alembic target | `0038_rent_advances` (current repository head) |
 
-The helper `ops/setup_mukono_neon_demo.py` performs the full ordered operation:
-validate the exact target and staging switches, reject unsafe existing content,
-run the complete Alembic chain (never `create_all`), seed route permissions,
-run the existing Mukono seeder and verify the schema head plus account/property/
-room/lease/invoice counts. It writes the seeder's login sheet to the ignored
-local file `.local/mukono-demo-credentials.txt` with owner-only permissions.
+The helper `ops/setup_mukono_neon_demo.py` applies the complete Alembic
+chain, seeds route permissions, runs the guarded Mukono seeder and verifies
+the schema head and all expected record counts. It refuses to run anywhere
+except the protected GitHub Actions `mukono-demo` environment on branch
+`perez`. **Do not run migrations or acceptance tests on a local machine.**
 
-### Protected operator setup
+### Provision remotely through GitHub Actions
 
-1. Copy `ops/mukono-neon.env.sample` to `ops/mukono-neon.env`. This exact
-   private file is Git-ignored. Replace the database password with the actual
-   owner credential from the Neon Console. Keep the direct host: **do not use
-   the `-pooler` hostname for migrations**. The runner reads this file without
-   echoing values; existing shell variables take precedence.
-2. Install the repository's Python dependencies in a protected operator
-   environment: `python -m pip install -r backend/requirements.txt`.
-3. Run exactly:
+This is a one-time, hosted database operation. The client-facing app remains
+the Vercel preview; GitHub Actions only provisions its isolated Neon database.
 
-   ```bash
-   python ops/setup_mukono_neon_demo.py
-   ```
+1. In the GitHub repository, open **Settings → Environments → mukono-demo**.
+   Add these as environment secrets:
+   - `KATS_MUKONO_DATABASE_URL`: direct Neon connection string for
+     `katsproperty_owner`, using the exact migration host above and
+     `sslmode=verify-full`. Do not use the pooler for migrations.
+   - `KATS_MUKONO_DEMO_PASSWORD`: the synthetic shared demo password.
+     It is intentionally public and only for fictional `.invalid` accounts.
+2. Open **Actions → Provision Mukono preview database**. Select branch
+   `perez`, enter `MUKONO-DEMO-BRANCH`, and run the workflow.
+3. The hosted job checks out `perez`, applies migrations, seeds the 105
+   synthetic accounts, then verifies all tenancy, invoice, receipt-journal and
+   balanced-ledger invariants. It fails closed on any unexpected target or
+   existing non-demo data. No database password is printed or uploaded.
+4. Wait for the workflow to finish successfully before adding the runtime
+   database URL to the Vercel preview environment. A failed run must be
+   investigated; never delete tables or bypass the guards.
 
-4. A successful run must report Alembic at `0038_rent_advances` and counts of
-   105 users, 10 properties, 120 rooms, 100 tenants, 100 leases and 200
-   invoices. Stop and investigate any guard failure; do not bypass it or
-   delete data to make it pass.
+The workflow uses a protected GitHub Actions Environment and serializes
+provisioning so two seed runs cannot overlap. The credential sheet is written
+only to the short-lived hosted runner and is not committed or published as an
+artifact. The sign-in page already lists the synthetic emails and shared
+password for client review.
 
 ### Separate application runtime role
 
@@ -188,12 +195,12 @@ It is **not** an owner/staff production credential. Do not connect these
 accounts to real tenant data, real funds, SMTP invitations, payment rails or
 fiscal services.
 
-After this database setup, hosting remains a separate gate. A Vercel GitHub
-preview exists, but the connected Vercel API session cannot inspect the project's
-environment variables and the preview URL has not passed live Flask/Neon login
-acceptance. The Hobby commercial-use restriction must also be resolved before
-business users access it. Do not report the public login as working until the
-restricted runtime URL is configured and the HTTPS/API/DB login checks pass.
+After remote provisioning, configure the restricted runtime URL and preview
+build variables in the Vercel project, redeploy the `perez` preview, and verify
+login/API/DB access through that live URL. No local application run is part of
+this client review. The Hobby commercial-use restriction must be resolved
+before business users access the system; the preview is only for a decision
+whether Kats Properties proceeds or stops.
 
 ## 4. Environment variables
 
