@@ -14,6 +14,7 @@ def valid_environment():
         "KATS_MUKONO_DEMO_SEED": "1",
         "KATS_MUKONO_NEON_PROJECT_ID": MODULE.PROJECT_ID,
         "KATS_MUKONO_NEON_BRANCH_ID": MODULE.BRANCH_ID,
+        "KATS_MUKONO_DEMO_PASSWORD": "Mukono-Synthetic-Demo-2026!",
         "DATABASE_URL": (
             "postgresql+psycopg://katsproperty_owner:local-only@"
             "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech/"
@@ -89,3 +90,14 @@ def test_requires_certificate_validation_and_blocks_live_providers():
         assert "live financial providers" in str(error)
     else:
         raise AssertionError("live fiscal provider was accepted")
+
+
+def test_shared_public_demo_password_is_required_and_long_enough():
+    env = valid_environment()
+    env["KATS_MUKONO_DEMO_PASSWORD"] = "short"
+    try:
+        MODULE.validate_target_environment(env)
+    except RuntimeError as error:
+        assert "16+ character" in str(error)
+    else:
+        raise AssertionError("short public demo password was accepted")
