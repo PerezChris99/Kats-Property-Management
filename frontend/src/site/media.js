@@ -6,7 +6,7 @@
 export const PHOTOS = [
   {
     url: '/images/kats-property-management-hero.avif',
-    alt: 'KATS Property Management banner with the KATS wordmark, Property Management label, “One accountable workspace for Kats Properties” tagline and a landscaped modern apartment complex',
+    alt: 'Modern apartment complex with balcony-fronted residences, tropical palms, landscaped gardens and a paved drive.',
     author: 'KATS · Original AI-generated artwork',
     location: 'Brand banner',
     kind: 'generated-banner'
