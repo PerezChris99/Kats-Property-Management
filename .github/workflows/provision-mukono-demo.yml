@@ -1,10 +1,10 @@
-name: Provision Mukono demo database
+name: Provision Mukono preview database
 
 on:
   workflow_dispatch:
     inputs:
       confirm_target:
-        description: "Type MUKONO-DEMO-BRANCH to confirm the isolated Neon target"
+        description: "Type MUKONO-DEMO-BRANCH to provision the isolated preview database"
         required: true
         type: string
 
@@ -23,30 +23,40 @@ jobs:
     environment: mukono-demo
     env:
       APP_ENV: staging
+      GITHUB_ACTIONS: "true"
+      KATS_MUKONO_NEON_SETUP: "1"
       KATS_MUKONO_DEMO_SEED: "1"
       KATS_MUKONO_NEON_PROJECT_ID: little-mountain-04838983
       KATS_MUKONO_NEON_BRANCH_ID: br-fancy-field-bcowfi2x
-      KATS_MUKONO_DEMO_PASSWORD: Mukono-Synthetic-Demo-2026!
-      KATS_MUKONO_CREDENTIALS_FILE: .local/mukono-demo-credentials.txt
+      KATS_MUKONO_DEMO_PASSWORD: ${{ secrets.KATS_MUKONO_DEMO_PASSWORD }}
+      KATS_MUKONO_CREDENTIALS_FILE: ${{ runner.temp }}/mukono-demo-credentials.txt
+      KATS_TASK_MODE: inline
       DATABASE_URL: ${{ secrets.KATS_MUKONO_DATABASE_URL }}
       MTN_MOMO_ENABLED: "false"
       AIRTEL_MONEY_ENABLED: "false"
       EFRIS_ENABLED: "false"
     steps:
-      - name: Check the explicit confirmation and required database secret
+      - name: Validate explicit confirmation and required protected secrets
         shell: bash
+        env:
+          CONFIRM_TARGET: ${{ inputs.confirm_target }}
         run: |
           set -euo pipefail
-          test "${{ github.event.inputs.confirm_target }}" = "MUKONO-DEMO-BRANCH"
-          if [ -z "${DATABASE_URL:-}" ]; then
-            echo "::error::Add the KATS_MUKONO_DATABASE_URL environment secret to GitHub Environment mukono-demo."
+          test "$CONFIRM_TARGET" = "MUKONO-DEMO-BRANCH"
+          test -n "${DATABASE_URL:-}" || {
+            echo "::error::Add KATS_MUKONO_DATABASE_URL to the mukono-demo environment secrets."
             exit 1
-          fi
+          }
+          test -n "${KATS_MUKONO_DEMO_PASSWORD:-}" || {
+            echo "::error::Add KATS_MUKONO_DEMO_PASSWORD to the mukono-demo environment secrets."
+            exit 1
+          }
 
-      - name: Check out main
+      - name: Check out the selected development branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -58,16 +68,8 @@ jobs:
       - name: Install backend dependencies
         run: python -m pip install --disable-pip-version-check -r backend/requirements.txt
 
-      - name: Apply the complete Alembic migration chain
-        working-directory: backend
-        run: python -m flask --app wsgi db upgrade
+      - name: Apply migrations and seed the isolated Neon demo
+        run: python ops/setup_mukono_neon_demo.py
 
-      - name: Ensure route-level role permissions
-        working-directory: backend
-        run: python -m flask --app wsgi seed-permissions
-
-      - name: Seed the 105 synthetic Mukono accounts and operating dataset
-        run: python ops/seed_mukono_demo.py
-
-      - name: Verify accounts, tenancy links, invoices and balanced ledgers
+      - name: Verify the complete synthetic dataset and ledger integrity
         run: python ops/verify_mukono_demo.py
