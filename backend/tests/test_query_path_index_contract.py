@@ -57,6 +57,8 @@ def test_postgres_migration_adds_trigram_indexes_for_ilike_search():
         "ix_tenants_email_trgm",
         "ix_invoices_number_trgm",
         "ix_payments_reference_trgm",
+        "ix_payments_method_trgm",
+        "ix_payments_status_trgm",
         "ix_maintenance_title_trgm",
         "ix_maintenance_description_trgm",
         "ix_expenses_category_trgm",
