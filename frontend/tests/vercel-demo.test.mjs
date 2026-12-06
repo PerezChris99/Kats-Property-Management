@@ -77,7 +77,8 @@ test('client review config defaults to private staff invitations and synthetic d
   assert.ok(!config.includes('REDIS_URL='));
   assert.ok(docs.includes('ops/setup_mukono_neon_demo.py'));
   assert.ok(docs.includes('br-fancy-field-bcowfi2x'));
-  assert.ok(docs.includes('0038_rent_advances'));
+  assert.ok(docs.includes('0039_query_path_indexes'));
+  assert.ok(docs.includes('pg_trgm'));
   assert.ok(docs.includes('kats_runtime'));
   for(const key of ['RATELIMIT_STORAGE_URI','KATS_TASK_MODE','JWT_SECRET_KEY','CORS_ORIGINS','TRUSTED_HOSTS','SMTP_HOST','MAIL_FROM']){
     assert.ok(config.includes(key+'='), 'missing '+key);

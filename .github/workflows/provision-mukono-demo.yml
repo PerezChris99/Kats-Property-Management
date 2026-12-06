@@ -1,9 +1,6 @@
 name: Provision Mukono preview database
 
 on:
-  push:
-    branches:
-      - perez
   workflow_dispatch:
     inputs:
       confirm_target:
@@ -19,12 +16,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  workflow-guard:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Confirm database operations require the separate manual job
-        run: echo "This guard job never connects to Neon. Provisioning requires the separately confirmed workflow_dispatch job."
-
   provision:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_target == 'MUKONO-DEMO-BRANCH' }}
     runs-on: ubuntu-latest

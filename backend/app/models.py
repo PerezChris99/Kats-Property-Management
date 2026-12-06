@@ -386,3 +386,16 @@ Index("ix_expenses_status_incurred", Expense.status, Expense.incurred_on)
 Index("ix_audit_actor_created", AuditLog.actor_id, AuditLog.created_at)
 Index("ix_inspections_lease_kind", Inspection.lease_id, Inspection.kind)
 Index("ix_deposits_lease_status", DepositMovement.lease_id, DepositMovement.status)
+
+# B-tree indexes aligned with high-traffic list ordering and scoped lookups.
+# Matching Alembic migration: 0039_query_path_indexes.
+Index("ix_users_created_history", User.created_at, User.id)
+Index("ix_users_role_active_name", User.role, User.is_active, User.full_name, User.id)
+Index("ix_properties_name_history", Property.name, Property.id)
+Index("ix_rooms_number_history", Room.number, Room.id)
+Index("ix_tenants_name_history", Tenant.full_name, Tenant.id)
+Index("ix_leases_start_history", Lease.start_date, Lease.id)
+Index("ix_invoices_period_start", Invoice.period_start)
+Index("ix_expenses_incurred_history", Expense.incurred_on, Expense.id)
+Index("ix_assignments_assigned_history", CaretakerAssignment.assigned_at, CaretakerAssignment.id)
+Index("ix_inspections_history_seek", Inspection.created_at, Inspection.id)

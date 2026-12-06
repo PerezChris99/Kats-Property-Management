@@ -110,11 +110,14 @@ tables and no `alembic_version` table. Migration and seed have **not** been run.
 | Migration role | `katsproperty_owner` |
 | Direct migration host | `ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech` |
 | Runtime pooler host | `ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech` |
-| Alembic target | `0038_rent_advances` (current repository head) |
+| Alembic target | `0039_query_path_indexes` (current repository head) |
 
 The helper `ops/setup_mukono_neon_demo.py` applies the complete Alembic
 chain, seeds route permissions, runs the guarded Mukono seeder and verifies
-the schema head and all expected record counts. It refuses to run anywhere
+the schema head, expected record counts, high-traffic B-tree indexes, `pg_trgm`
+substring-search indexes, shared rate-limit storage and forced row-level security.
+Migration `0039_query_path_indexes` adds deterministic list-order indexes and
+GIN trigram indexes for the application's bounded `ILIKE` search fields. It refuses to run anywhere
 except the protected GitHub Actions `mukono-demo` environment on branch
 `perez`. **Do not run migrations or acceptance tests on a local machine.**
 
@@ -155,9 +158,21 @@ password for client review.
 The hosted provisioning runner creates `kats_runtime` after migration and
 seeding. It takes the password from the separately stored
 `KATS_MUKONO_RUNTIME_DATABASE_URL`, applies table/sequence/default privileges,
-forces `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`, and
+forces `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`, and
 opens a real pooled connection to verify authentication as `kats_runtime`.
 It fails the provisioning run if the role is missing any restriction.
+
+For database connectivity alone, the **only Vercel environment variable**
+needed is `DATABASE_URL`, set to the same complete pooled `kats_runtime`
+URL. The direct migration-owner URL belongs only in the protected GitHub
+Environment and must never be used by the application.
+
+Optional SQLAlchemy serverless pool tuning (not credentials) is
+`DB_POOL_SIZE=1`, `DB_MAX_OVERFLOW=0`, and `DB_POOL_TIMEOUT=5`.
+The runtime uses connection health checks and PostgreSQL statement/lock
+timeouts in the backend. This section describes database connectivity only;
+it does not claim the remaining application startup configuration has been
+completed.
 
 Use the exact same pooled URL stored as the GitHub Environment secret for the
 Vercel Preview `DATABASE_URL`. Keep `DB_POOL_SIZE=1` and

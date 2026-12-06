@@ -86,7 +86,7 @@ def configure_runtime_role(app):
                 text("""
                     SELECT format(
                         :prefix || ' %I WITH LOGIN PASSWORD %L '
-                        || 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
+                        || 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
                         :role_name, :password
                     )
                 """),
@@ -97,6 +97,23 @@ def configure_runtime_role(app):
                 },
             ).scalar_one()
             connection.exec_driver_sql(ddl)
+            membership = connection.execute(text("""
+                SELECT m.admin_option, m.inherit_option, m.set_option
+                FROM pg_auth_members m
+                JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+                JOIN pg_roles member_role ON member_role.oid = m.member
+                WHERE granted_role.rolname = 'kats_runtime'
+                  AND member_role.rolname = current_user
+            """)).one_or_none()
+            if (
+                membership is None
+                or not membership.admin_option
+                or membership.inherit_option
+                or membership.set_option
+            ):
+                raise RuntimeError(
+                    "The migration owner must have non-inheriting ADMIN OPTION on kats_runtime"
+                )
             connection.exec_driver_sql(
                 "GRANT CONNECT ON DATABASE katsproperty TO kats_runtime"
             )
@@ -118,7 +135,7 @@ def configure_runtime_role(app):
                 GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime
             """)
             role_state = connection.execute(text("""
-                SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
+                SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit,
                        rolreplication, rolbypassrls
                 FROM pg_roles WHERE rolname = 'kats_runtime'
             """)).one()
@@ -127,6 +144,7 @@ def configure_runtime_role(app):
                 or role_state.rolsuper
                 or role_state.rolcreatedb
                 or role_state.rolcreaterole
+                or role_state.rolinherit
                 or role_state.rolreplication
                 or role_state.rolbypassrls
             ):
@@ -150,6 +168,83 @@ def configure_runtime_role(app):
     print("[PASS] Restricted pooled runtime role created and login tested.")
     print("[PASS] Runtime role: kats_runtime (NOSUPERUSER, NOBYPASSRLS).")
     print("[PASS] Runtime endpoint: " + parsed.hostname)
+
+
+def assert_database_performance_ready(connection):
+    """Fail provisioning unless core indexes, trigram search and FORCE RLS exist."""
+    required_indexes = {
+        # Stable order and high-traffic lookup paths from migration 0039.
+        "ix_users_created_history",
+        "ix_users_role_active_name",
+        "ix_properties_name_history",
+        "ix_rooms_number_history",
+        "ix_tenants_name_history",
+        "ix_leases_start_history",
+        "ix_invoices_period_start",
+        "ix_expenses_incurred_history",
+        "ix_assignments_assigned_history",
+        "ix_inspections_history_seek",
+        # Existing history and shared rate-limit indexes.
+        "ix_invoices_history_seek",
+        "ix_payments_history_seek",
+        "ix_maintenance_history_seek",
+        "ix_audit_history_seek",
+        "ix_notifications_user_history_seek",
+        "ix_rate_limit_counters_expires_at",
+        # GIN trigram indexes for bounded substring searches.
+        "ix_properties_name_trgm",
+        "ix_properties_address_trgm",
+        "ix_properties_district_trgm",
+        "ix_rooms_number_trgm",
+        "ix_tenants_full_name_trgm",
+        "ix_tenants_phone_trgm",
+        "ix_tenants_email_trgm",
+        "ix_invoices_number_trgm",
+        "ix_payments_reference_trgm",
+        "ix_payments_method_trgm",
+        "ix_payments_status_trgm",
+        "ix_maintenance_title_trgm",
+        "ix_maintenance_description_trgm",
+        "ix_expenses_category_trgm",
+        "ix_expenses_description_trgm",
+    }
+    installed_indexes = set(connection.execute(text("""
+        SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
+    """)).scalars())
+    missing = sorted(required_indexes - installed_indexes)
+    if missing:
+        raise RuntimeError("Required database query indexes are missing: " + ", ".join(missing))
+
+    has_trigram = connection.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'
+        )
+    """)).scalar_one()
+    if not has_trigram:
+        raise RuntimeError("The pg_trgm extension is required for indexed substring search")
+
+    required_rls = (
+        "documents", "tenants", "leases", "invoices", "payments",
+        "maintenance_requests", "notifications", "rent_advances",
+    )
+    policies = {
+        row.relname: (row.relrowsecurity, row.relforcerowsecurity)
+        for row in connection.execute(text("""
+            SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relname IN (
+                'documents', 'tenants', 'leases', 'invoices', 'payments',
+                'maintenance_requests', 'notifications', 'rent_advances'
+            )
+        """))
+    }
+    unsafe = [
+        name for name in required_rls
+        if name not in policies or not all(policies[name])
+    ]
+    if unsafe:
+        raise RuntimeError("FORCE ROW LEVEL SECURITY is missing on: " + ", ".join(unsafe))
 
 
 def assert_safe_database(connection):
@@ -226,6 +321,8 @@ def main():
 
         # Apply the repository's full migration chain. Never use create_all().
         upgrade(directory=str(BACKEND / "migrations"))
+        with db.engine.connect() as connection:
+            assert_database_performance_ready(connection)
         permissions = app.test_cli_runner().invoke(args=["seed-permissions"])
         if permissions.exit_code:
             raise RuntimeError("Route permission registry seeding failed")
@@ -276,6 +373,7 @@ def main():
         db.session.remove()
 
     print("[PASS] Neon Mukono demo schema is at the current Alembic head.")
+    print("[PASS] Query indexes, pg_trgm search and FORCE RLS verified.")
     print("[PASS] Mukono demo data verified: 5 staff + 100 tenants, 10 properties, "
           "120 rooms, 100 leases and 200 invoices.")
     credential_sheet = ROOT / ".local" / "mukono-demo-credentials.txt"

@@ -422,7 +422,7 @@ def properties(user):
         query=query.filter(or_(Property.name.ilike(term,escape="\\"),
                               Property.address.ilike(term,escape="\\"),
                               Property.district.ilike(term,escape="\\")))
-    results = list_page(Property, query.order_by(Property.name))
+    results = list_page(Property, query.order_by(Property.name, Property.id))
     return jsonify(items=[serialize(p, "id", "name", "address", "district") for p in results.items], total=results.total, page=results.page)
 
 @api.post("/properties")
@@ -454,7 +454,7 @@ def rooms(user):
     if query_text:
         escaped=query_text.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")
         query=query.filter(Room.number.ilike("%"+escaped+"%",escape="\\"))
-    results = list_page(Room, query.order_by(Room.number))
+    results = list_page(Room, query.order_by(Room.number, Room.id))
     return jsonify(items=[serialize(r, "id", "property_id", "floor_id", "number", "status", "rent_ugx", "deposit_ugx") for r in results.items], total=results.total)
 
 @api.post("/rooms")
@@ -590,7 +590,7 @@ def invoices():
     elif user.role not in STAFF:
         abort(403)
     query = bounded_search(query, Invoice.invoice_number)
-    results = list_page(Invoice, query.order_by(Invoice.created_at.desc()))
+    results = list_page(Invoice, query.order_by(Invoice.created_at.desc(), Invoice.id.desc()))
     fields = ("id", "invoice_number", "lease_id", "tenant_id", "period_start", "period_end", "due_date", "total_ugx", "paid_ugx", "credit_ugx", "status")
     return jsonify(items=[serialize(inv, *fields) for inv in results.items], total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
@@ -682,7 +682,7 @@ def payments():
     elif user.role not in STAFF:
         abort(403)
     query = bounded_search(query, Payment.reference, Payment.method, Payment.status)
-    results = list_page(Payment, query.order_by(Payment.created_at.desc()))
+    results = list_page(Payment, query.order_by(Payment.created_at.desc(), Payment.id.desc()))
     return jsonify(items=[serialize(p, "id", "invoice_id", "amount_ugx", "method", "status", "created_at") for p in results.items], total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
 
@@ -792,7 +792,7 @@ def maintenance_list():
     elif user.role not in STAFF:
         abort(403)
     query = bounded_search(query, MaintenanceRequest.title, MaintenanceRequest.description)
-    results = list_page(MaintenanceRequest, query.order_by(MaintenanceRequest.created_at.desc()))
+    results = list_page(MaintenanceRequest, query.order_by(MaintenanceRequest.created_at.desc(), MaintenanceRequest.id.desc()))
     return jsonify(items=[serialize(m, "id", "room_id", "title", "priority", "status") for m in results.items], total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
 
@@ -1005,7 +1005,7 @@ def integrations(user):
 @api.get("/audit")
 @roles("OWNER", "SUPER_ADMIN")
 def audit_entries(user):
-    results = list_page(AuditLog, db.session.query(AuditLog).order_by(AuditLog.created_at.desc()))
+    results = list_page(AuditLog, db.session.query(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()))
     return jsonify(items=[serialize(a, "id", "actor_id", "action", "target_type", "target_id", "created_at") for a in results.items], total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
 
@@ -1065,7 +1065,7 @@ def ensure_assigned(caretaker, room_id):
 @roles("OWNER", "MANAGER", "SUPER_ADMIN")
 def caretaker_assignments(user):
     results = list_page(CaretakerAssignment, db.session.query(CaretakerAssignment).order_by(
-        CaretakerAssignment.assigned_at.desc()
+        CaretakerAssignment.assigned_at.desc(), CaretakerAssignment.id.desc()
     ))
     return jsonify(items=[serialize(x, "id", "caretaker_user_id", "room_id", "assigned_at")
                           for x in results.items], total=results.total)
@@ -1121,7 +1121,7 @@ def caretaker_dashboard(user):
 def caretaker_rooms(user):
     query = db.session.query(Room).join(
         CaretakerAssignment, CaretakerAssignment.room_id == Room.id
-    ).filter(CaretakerAssignment.caretaker_user_id == user.id).order_by(Room.number)
+    ).filter(CaretakerAssignment.caretaker_user_id == user.id).order_by(Room.number, Room.id)
     results = list_page(Room, query)
     return jsonify(items=[serialize(r, "id", "property_id", "number", "status")
                           for r in results.items], total=results.total)
@@ -1152,7 +1152,7 @@ def caretaker_maintenance(user):
     assigned_ids = db.session.query(CaretakerAssignment.room_id).filter_by(caretaker_user_id=user.id)
     query = db.session.query(MaintenanceRequest).filter(
         MaintenanceRequest.room_id.in_(assigned_ids)
-    ).order_by(MaintenanceRequest.created_at.desc())
+    ).order_by(MaintenanceRequest.created_at.desc(), MaintenanceRequest.id.desc())
     results = list_page(MaintenanceRequest, query)
     return jsonify(items=[serialize(m, "id", "room_id", "title", "priority", "status")
                           for m in results.items], total=results.total)
@@ -1187,7 +1187,7 @@ def caretaker_report_maintenance(user):
 def caretaker_payments(user):
     results = list_page(Payment, db.session.query(Payment).filter_by(
         created_by=user.id
-    ).order_by(Payment.created_at.desc()))
+    ).order_by(Payment.created_at.desc(), Payment.id.desc()))
     return jsonify(items=[serialize(p, "id", "invoice_id", "amount_ugx", "status", "method")
                           for p in results.items], total=results.total)
 
@@ -1236,7 +1236,7 @@ def caretaker_record_cash(user):
 def caretaker_invoices(user):
     query = db.session.query(Invoice).join(Lease, Invoice.lease_id == Lease.id).join(
         CaretakerAssignment, CaretakerAssignment.room_id == Lease.room_id
-    ).filter(CaretakerAssignment.caretaker_user_id == user.id).order_by(Invoice.created_at.desc())
+    ).filter(CaretakerAssignment.caretaker_user_id == user.id).order_by(Invoice.created_at.desc(), Invoice.id.desc())
     results = list_page(Invoice, query)
     return jsonify(items=[serialize(i, "id", "invoice_number", "total_ugx", "paid_ugx", "status", "due_date")
                           for i in results.items], total=results.total)
@@ -1245,7 +1245,7 @@ def caretaker_invoices(user):
 @roles("OWNER", "SUPER_ADMIN")
 def admin_users(user):
     results = list_page(User, db.session.query(User).filter(
-        User.role != "SERVICE").order_by(User.created_at.desc()))
+        User.role != "SERVICE").order_by(User.created_at.desc(), User.id.desc()))
     return jsonify(items=[serialize(account, "id", "full_name", "email", "role", "is_active")
                           for account in results.items], total=results.total)
 
@@ -1439,7 +1439,7 @@ def export_invoices(user):
     writer = csv.writer(stream)
     writer.writerow(["Invoice number", "Tenant reference", "Period start", "Period end",
                      "Due date", "Status", "Billed UGX", "Credited UGX", "Applied UGX", "Outstanding UGX"])
-    records = db.session.query(Invoice).order_by(Invoice.created_at.desc()).limit(5000).all()
+    records = db.session.query(Invoice).order_by(Invoice.created_at.desc(), Invoice.id.desc()).limit(5000).all()
     for invoice in records:
         # Invoice numbers and references are server-generated UUIDs/IDs; never export arbitrary
         # tenant-supplied text into CSV without protecting against spreadsheet formulas.
@@ -1471,7 +1471,7 @@ def inspections_list():
         query = query.filter(Inspection.lease_id.in_(owned_leases))
     elif user.role not in STAFF:
         abort(403)
-    results = list_page(Inspection, query.order_by(Inspection.created_at.desc()))
+    results = list_page(Inspection, query.order_by(Inspection.created_at.desc(), Inspection.id.desc()))
     return jsonify(items=[
         serialize(item, "id", "lease_id", "room_id", "kind", "condition_notes",
                   "damage_estimate_ugx", "observed_on")
@@ -1527,7 +1527,7 @@ def terminate_lease(user, lease_id):
         return fail("Only active leases can be terminated", 409)
     move_out = db.session.query(Inspection).filter_by(
         lease_id=lease.id, kind="MOVE_OUT"
-    ).order_by(Inspection.created_at.desc()).first()
+    ).order_by(Inspection.created_at.desc(), Inspection.id.desc()).first()
     if not move_out:
         return fail("A move-out inspection is required before termination", 409)
     room = db.session.query(Room).filter_by(id=lease.room_id).with_for_update().first()
@@ -1609,7 +1609,7 @@ def receipts():
         query = query.filter(Payment.created_by == user.id)
     elif user.role not in STAFF:
         abort(403)
-    results = list_page(Payment, query.order_by(Payment.created_at.desc()))
+    results = list_page(Payment, query.order_by(Payment.created_at.desc(), Payment.id.desc()))
     return jsonify(items=[
         dict(receipt_number="KATS-REC-" + p.id[:12].upper(),
              payment_id=p.id, invoice_id=p.invoice_id,
@@ -1780,7 +1780,7 @@ def tenant_rooms(user):
         return jsonify(items=[],total=0)
     leases=db.session.query(Lease).filter_by(tenant_id=linked,status="ACTIVE").all()
     ids=[lease.room_id for lease in leases]
-    rooms=db.session.query(Room).filter(Room.id.in_(ids)).all()
+    rooms=db.session.query(Room).filter(Room.id.in_(ids)).order_by(Room.number, Room.id).all()
     return jsonify(items=[serialize(r,"id","number","property_id","status") for r in rooms],
                    total=len(rooms))
 
@@ -1788,7 +1788,7 @@ def tenant_rooms(user):
 @roles("OWNER","MANAGER","SUPER_ADMIN")
 def caretaker_roster(user):
     rows=db.session.query(User).filter_by(role="CARETAKER",is_active=True).order_by(
-        User.full_name).limit(500).all()
+        User.full_name, User.id).limit(500).all()
     return jsonify(items=[serialize(u,"id","full_name","role") for u in rows],total=len(rows))
 
 @api.get("/tenants/accounts")
@@ -1796,5 +1796,5 @@ def caretaker_roster(user):
 def available_tenant_accounts(user):
     linked=db.session.query(Tenant.user_id).filter(Tenant.user_id.isnot(None))
     rows=db.session.query(User).filter(User.role=="TENANT",User.is_active.is_(True),
-                                    ~User.id.in_(linked)).order_by(User.full_name).limit(500).all()
+                                    ~User.id.in_(linked)).order_by(User.full_name, User.id).limit(500).all()
     return jsonify(items=[serialize(u,"id","full_name","email") for u in rows],total=len(rows))
