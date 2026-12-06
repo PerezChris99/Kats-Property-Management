@@ -17,28 +17,15 @@ sys.path.insert(0, str(BACKEND))
 sys.path.insert(0, str(ROOT / "ops"))
 
 
-def load_private_env_file(environ=None, path=None):
-    """Load the ignored operator env file without overriding shell-provided values."""
-    env = os.environ if environ is None else environ
-    env_file = Path(path) if path is not None else ROOT / "ops" / "mukono-neon.env"
-    if not env_file.is_file():
-        return 0
-    loaded = 0
-    for line in env_file.read_text(encoding="utf-8").splitlines():
-        item = line.strip()
-        if not item or item.startswith("#") or "=" not in item:
-            continue
-        key, value = item.split("=", 1)
-        key, value = key.strip(), value.strip()
-        if key and key not in env:
-            env[key] = value
-            loaded += 1
-    return loaded
-
-
 def validate_environment(environ=None):
     """Require a separate setup opt-in and the seed script's exact target."""
     env = os.environ if environ is None else environ
+    if env.get("GITHUB_ACTIONS") != "true":
+        raise RuntimeError("Mukono provisioning must run in the protected GitHub Actions environment")
+    if env.get("GITHUB_REPOSITORY") != "PerezChris99/Kats-Property-Management":
+        raise RuntimeError("Mukono provisioning must run from the official KATS repository")
+    if env.get("GITHUB_REF") != "refs/heads/perez":
+        raise RuntimeError("Mukono preview provisioning must run from the perez branch")
     if env.get("KATS_MUKONO_NEON_SETUP") != "1":
         raise RuntimeError("KATS_MUKONO_NEON_SETUP=1 is required")
     if env.get("KATS_TASK_MODE") != "inline":
@@ -113,7 +100,6 @@ def assert_safe_database(connection):
 
 
 def main():
-    load_private_env_file()
     validate_environment()
     from alembic.config import Config as AlembicConfig
     from alembic.script import ScriptDirectory
