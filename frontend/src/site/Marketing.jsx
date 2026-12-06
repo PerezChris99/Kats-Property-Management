@@ -157,6 +157,7 @@ function AccessCallout({ user }) {
 function HeroCarousel({ user }) {
   const [index, setIndex] = useState(0);
   const [ready, setReady] = useState(() => new Set([0]));
+  const isBrandBanner = PHOTOS[index]?.kind === 'generated-banner';
   const heroRef = useRef(null);
   const raf = useRef(0);
   useEffect(() => {
@@ -188,7 +189,7 @@ function HeroCarousel({ user }) {
     // moves, with easing. Pointer wobble and automatic slide changes are omitted.
     const hero = heroRef.current;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (!hero || reducedMotion.matches) return undefined;
+    if (!hero || reducedMotion.matches || isBrandBanner) return undefined;
     let live = true;
     let offset = 0;
     function tick() {
@@ -219,13 +220,13 @@ function HeroCarousel({ user }) {
       raf.current = 0;
       hero.style.removeProperty('--pm-parallax-y');
     };
-  }, []);
+  }, [isBrandBanner]);
   function move(by) { setIndex(n => { const next = (n + by + PHOTOS.length) % PHOTOS.length; return ready.has(next) ? next : n; }); }
-  return <section ref={heroRef} className="pm-hero" aria-label="Property management introduction">
-    <div className="pm-hero-images" aria-hidden="true">{PHOTOS.map((item, n) => <div className={'pm-slide' + (n === index ? ' is-current' : '')} key={item.url} style={ready.has(n) ? { backgroundImage: 'url("' + item.url + '")' } : undefined}/>)}</div>
-    <div className="pm-hero-shade"/>
-    <div className="pm-hero-inner"><div className="pm-hero-copy"><span className="pm-kicker pm-kicker-light"><span className="pm-spark" /> KATS PROPERTIES · ONE BUSINESS, ONE WORKSPACE</span><h1>From rent due to repairs done. <em>Know what comes next.</em></h1><p>KATS brings our property records, leases, verified rent collections and repairs into one private workspace for Kats Properties staff and tenants. No scattered records, no guessing what comes next.</p><div className="pm-hero-actions"><Link className="pm-cta pm-cta-yellow" to={user ? '/dashboard' : '/request-access'}>{user ? 'Open workspace' : 'Request access'} <ArrowRight size={18}/></Link><Link className="pm-cta pm-cta-ghost" to="/#workflow">How it works</Link></div><div className="pm-hero-points"><span><Check size={15}/> Know what is owed</span><span><Check size={15}/> Follow each repair</span><span><Check size={15}/> One accountable team</span></div></div></div>
-    <div className="pm-carousel-bottom"><div className="pm-carousel-controls"><button onClick={() => move(-1)} aria-label="Previous residential photo"><ChevronLeft/></button><span className="pm-carousel-count">0{index + 1} / 0{PHOTOS.length}</span><button onClick={() => move(1)} aria-label="Next residential photo"><ChevronRight/></button></div><div className="pm-carousel-dots" aria-label="Choose a residential photo">{PHOTOS.map((p, n) => <button type="button" key={p.credit} aria-label={'Show photo ' + (n + 1)} aria-current={index === n ? 'true' : undefined} onClick={() => { if (ready.has(n)) setIndex(n); }} disabled={!ready.has(n)} className={index === n ? 'is-current' : ''}/>)}</div><a className="pm-hero-credit" href={PHOTOS[index].credit} target="_blank" rel="noopener noreferrer">{PHOTOS[index].location} · {PHOTOS[index].author}</a></div>
+  return <section ref={heroRef} className={'pm-hero' + (isBrandBanner ? ' pm-hero-brand-banner' : '')} aria-label="Property management introduction">
+    <div className="pm-hero-images" aria-hidden={isBrandBanner ? undefined : 'true'} role={isBrandBanner ? 'img' : undefined} aria-label={isBrandBanner ? PHOTOS[index].alt : undefined}>{PHOTOS.map((item, n) => <div className={'pm-slide' + (n === index ? ' is-current' : '') + (item.kind === 'generated-banner' ? ' is-brand-banner' : '')} key={item.url} style={ready.has(n) ? { backgroundImage: 'url("' + item.url + '")' } : undefined}/>)}</div>
+    {!isBrandBanner && <><div className="pm-hero-shade"/>
+    <div className="pm-hero-inner"><div className="pm-hero-copy"><span className="pm-kicker pm-kicker-light"><span className="pm-spark" /> KATS PROPERTIES · ONE BUSINESS, ONE WORKSPACE</span><h1>From rent due to repairs done. <em>Know what comes next.</em></h1><p>KATS brings our property records, leases, verified rent collections and repairs into one private workspace for Kats Properties staff and tenants. No scattered records, no guessing what comes next.</p><div className="pm-hero-actions"><Link className="pm-cta pm-cta-yellow" to={user ? '/dashboard' : '/request-access'}>{user ? 'Open workspace' : 'Request access'} <ArrowRight size={18}/></Link><Link className="pm-cta pm-cta-ghost" to="/#workflow">How it works</Link></div><div className="pm-hero-points"><span><Check size={15}/> Know what is owed</span><span><Check size={15}/> Follow each repair</span><span><Check size={15}/> One accountable team</span></div></div></div></>}
+    <div className="pm-carousel-bottom"><div className="pm-carousel-controls"><button onClick={() => move(-1)} aria-label="Previous residential image"><ChevronLeft/></button><span className="pm-carousel-count">0{index + 1} / 0{PHOTOS.length}</span><button onClick={() => move(1)} aria-label="Next residential image"><ChevronRight/></button></div><div className="pm-carousel-dots" aria-label="Choose a residential image">{PHOTOS.map((p, n) => <button type="button" key={p.credit || p.url} aria-label={'Show image ' + (n + 1)} aria-current={index === n ? 'true' : undefined} onClick={() => { if (ready.has(n)) setIndex(n); }} disabled={!ready.has(n)} className={index === n ? 'is-current' : ''}/>)}</div>{PHOTOS[index].credit ? <a className="pm-hero-credit" href={PHOTOS[index].credit} target="_blank" rel="noopener noreferrer">{PHOTOS[index].location} · {PHOTOS[index].author}</a> : <span className="pm-hero-credit">{PHOTOS[index].location} · Original artwork</span>}</div>
   </section>;
 }
 
@@ -284,7 +285,7 @@ export function LandingPage({ user }) {
   return <main className="pm-main"><HeroCarousel user={user}/><TrustBand/><OutcomesStrip/><CoreCapabilities/><HowSteps/><AccessCallout user={user}/></main>;
 }
 
-function PageHero({ eyebrow, title, text, photo = PHOTOS[0], children }) {
+function PageHero({ eyebrow, title, text, photo = (PHOTOS.find(item => item.kind !== 'generated-banner') || PHOTOS[0]), children }) {
   const heroRef = useRef(null);
   useEffect(() => {
     const hero = heroRef.current;
@@ -400,8 +401,8 @@ export function ImageAttributionsPage() {
   return <main className="pm-main"><section className="pm-section pm-license-page">
     <div className="pm-container"><span className="pm-kicker">MEDIA RIGHTS</span>
       <h1>Image sources & licenses</h1>
-      <p>Photographs of Ugandan buildings are credited to their original Wikimedia Commons contributors. Responsive CSS cropping may alter the visible composition. These properties are not represented as KATS customers.</p>
-      <ul>{PHOTOS.map(photo => <li key={photo.credit}><a href={photo.credit} target="_blank" rel="noopener noreferrer">{photo.author} — {photo.location}</a> · <a href={PHOTO_LICENSE} target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0</a> · Cropped for display</li>)}</ul>
+      <p>The KATS banner is original AI-generated artwork created for this interface. The four remaining building photographs are attributed to their Wikimedia Commons contributors and shared under Creative Commons Attribution-ShareAlike 4.0. Photographs are illustrative and do not imply that the depicted buildings are Kats Properties assets or clients.</p>
+      <ul>{PHOTOS.map(photo => <li key={photo.credit || photo.url}>{photo.credit ? <><a href={photo.credit} target="_blank" rel="noopener noreferrer">{photo.author} — {photo.location}</a> · <a href={PHOTO_LICENSE} target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0</a> · Cropped for display</> : <>{photo.author} — {photo.location} · Original artwork, no third-party photo license</>}</li>)}</ul>
       <Link to="/privacy" className="pm-text-link">Privacy and legal information <ArrowRight size={16}/></Link>
     </div>
   </section></main>;

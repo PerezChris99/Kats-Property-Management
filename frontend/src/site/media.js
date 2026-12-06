@@ -1,15 +1,15 @@
-/* Real Ugandan property photography from Wikimedia Commons, verified by file pages.
- * Each file remains CC BY-SA 4.0; cropped responsively with CSS (visual crop).
- * Credit, source and license are available from the hero's source link\n * and the dedicated /image-attributions notice (never hidden in the footer).
- * These buildings are NOT represented as customers or managed KATS properties.
- * Use fixed Wikimedia thumbnail URLs, not random stock/Unsplash search APIs.
+/* The first slide is original KATS brand artwork. The four remaining
+ * photographic references are Wikimedia Commons contributions; their source
+ * links and CC BY-SA 4.0 license are listed on /image-attributions.
+ * The photographed buildings are illustrative, not represented as KATS clients.
  */
 export const PHOTOS = [
   {
-    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Apartment_block_in_kololo_Kampala.jpg/960px-Apartment_block_in_kololo_Kampala.jpg',
-    alt: 'Apartment buildings photographed in Kololo, Kampala, Uganda',
-    author: 'Alvinategyeka', location: 'Kololo, Kampala',
-    credit: 'https://commons.wikimedia.org/wiki/File:Apartment_block_in_kololo_Kampala.jpg'
+    url: '/images/kats-property-management-hero.avif',
+    alt: 'KATS Property Management banner with the KATS wordmark, Property Management label, “One accountable workspace for Kats Properties” tagline and a landscaped modern apartment complex',
+    author: 'KATS · Original AI-generated artwork',
+    location: 'Brand banner',
+    kind: 'generated-banner'
   },
   {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Apartments_in_Kampala_City%2C_Uganda.jpg/1280px-Apartments_in_Kampala_City%2C_Uganda.jpg',
