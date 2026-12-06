@@ -7,12 +7,21 @@ production target. A GitHub build passing is not proof a Vercel URL is working.
 
 ## 1. Account and release boundary
 
-As verified on 6 December 2026, the connected Vercel team is on the **Hobby**
-plan, has no Kats project linked, and the project search returns no Kats project.
-Vercel's Hobby terms restrict use to personal/non-commercial projects, so
-**upgrade to Pro or use a suitably authorized commercial team before exposing
-this business application to the client**. No live project or URL currently
-exists for this repository.
+As verified on 6 December 2026, GitHub's Vercel bot confirms the project
+`kats_property_management` exists (project ID
+`prj_sOExykqP2NXg2kRrHCoLNjH9LY6v`) and posts a PR preview at
+`https://katspropertymanagement-git-perez-blossomingmoons-projects.vercel.app`.
+The connected Vercel API session cannot inspect this project or list its
+environment variables (project/env requests return 404; the repo connector
+reports no linked project). Treat the GitHub preview comment as proof of a
+build being created, **not** proof that Flask has a working Neon connection or
+that demo login succeeds. Verify the actual deployment and encrypted settings
+through the Vercel project owner.
+
+The connected Vercel team is on the **Hobby** plan. Vercel's Hobby terms
+restrict use to personal/non-commercial projects, so **upgrade to Pro or use a
+suitably authorized commercial team before exposing this business application
+to Kats Properties users**.
 
 In Vercel, connect the private GitHub repository
 `PerezChris99/Kats-Property-Management` under the approved account:
@@ -178,13 +187,12 @@ It is **not** an owner/staff production credential. Do not connect these
 accounts to real tenant data, real funds, SMTP invitations, payment rails or
 fiscal services.
 
-After this database setup, hosting is still a separate gate. The connected
-Vercel team was last verified as Hobby with no Kats project linked; the
-repository currently has no verified Vercel project/preview. Vercel's
-commercial plan requirement must be resolved before using it for this business
-application. Do not report the public login as working until a commercial
-hosting project is configured with the runtime URL and the HTTPS/API/DB login
-acceptance checks pass.
+After this database setup, hosting remains a separate gate. A Vercel GitHub
+preview exists, but the connected Vercel API session cannot inspect the project's
+environment variables and the preview URL has not passed live Flask/Neon login
+acceptance. The Hobby commercial-use restriction must also be resolved before
+business users access it. Do not report the public login as working until the
+restricted runtime URL is configured and the HTTPS/API/DB login checks pass.
 
 ## 4. Environment variables
 
