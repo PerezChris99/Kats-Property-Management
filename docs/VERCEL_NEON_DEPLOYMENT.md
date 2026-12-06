@@ -1,6 +1,18 @@
 # KATS Vercel + Neon deployment
 
-**Status (11 November 2026): source prepared; NOT live.** An authenticated Vercel project-creation request for the exact name `katsproperty` returned HTTP 403 forbidden, including the alternate project-creation API. No Vercel deployment or default-domain reservation succeeded. The Neon project `little-mountain-04838983` (`katsproperty-demo`), PostgreSQL 17, AWS US East, has been provisioned but is not migrated or seeded. Do not report that a public login works.
+**Live status (7 December 2026): NOT live / NOT accepted.** An authenticated Vercel project-creation request for the exact name `katsproperty` returned HTTP 403 forbidden, including the alternate project-creation API. No Vercel deployment or default-domain reservation succeeded. The Neon project `little-mountain-04838983` (`katsproperty-demo`), PostgreSQL 17, AWS US East, has been provisioned but is not migrated or seeded. Do not report that a public login works.
+
+## Latest verified infrastructure state — 7 December 2026
+
+- GitHub `main` and `perez` are aligned at `c30a5c6ba32789b2adf7df0fe09544ee8c3e303b`.
+- Neon project `little-mountain-04838983`, database `katsproperty`, child branch `mukono-demo` (`br-fancy-field-bcowfi2x`). Neon `main` is empty; `mukono-demo` contains 59 public tables, 225 indexes, `pg_trgm`, 25 non-internal triggers, 7 application functions, 11 FORCE-RLS tables and 12 policies.
+- `mukono-demo` reports Alembic `0039_query_path_indexes`, but the revision was inserted manually. The repository's Alembic runner has not executed. **Do not run the normal upgrade/seed sequence against this stamped schema as though it were a fresh migration.** Alembic may treat it as already current.
+- The intended 105-account Mukono fixture is absent. Core business tables are empty.
+- A restricted `kats_runtime` role has been created with `NOBYPASSRLS`, no elevated role/database privileges and explicit CRUD access to existing application tables. Role flags/grants and RLS denial without an actor context have been inspected. Actual password login, the Flask connection and runtime API remain unverified.
+- The connected Vercel team exposes no Kats project. That does not rule out a project under another Vercel account/team. No verified Vercel URL or live Kats deployment is available from the current connection.
+- GitHub Actions were not run during this audit.
+
+**Next safe path:** preserve `mukono-demo` as an audit snapshot; run the genuine Alembic chain on a clean isolated branch/database using the repository's Python environment; compare schema head and migration objects; provision and test the runtime DSN; then seed and verify the synthetic fixture. Do not connect real users or live payment/fiscal providers until release preflight and external acceptance pass.
 
 ## Application architecture
 
