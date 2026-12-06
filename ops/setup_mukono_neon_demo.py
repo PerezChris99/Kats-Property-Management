@@ -8,7 +8,6 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
 from sqlalchemy import text
 
@@ -67,20 +66,17 @@ def assert_safe_database(connection):
 
         users_exist = connection.execute(text("SELECT EXISTS (SELECT 1 FROM users)")).scalar_one()
         if not users_exist:
-            data_tables = (
-                "properties", "buildings", "floors", "rooms", "tenants", "leases",
-                "invoices", "payments", "ledger_entries", "maintenance_requests",
-                "expenses", "inspections", "caretaker_assignments",
-            )
-            for table in data_tables:
-                if table in tables:
-                    has_rows = connection.execute(
-                        text(f'SELECT EXISTS (SELECT 1 FROM "{table}")')
-                    ).scalar_one()
-                    if has_rows:
-                        raise RuntimeError(
-                            f"Operational table {table} contains data without demo users"
-                        )
+            # With no user records, any application-table rows indicate a
+            # partial or unknown database. Refuse all such states rather than
+            # assuming empty leases/finance tables are the only relevant data.
+            for table in sorted(tables - {"alembic_version"}):
+                has_rows = connection.execute(
+                    text(f'SELECT EXISTS (SELECT 1 FROM "{table}")')
+                ).scalar_one()
+                if has_rows:
+                    raise RuntimeError(
+                        f"Application table {table} contains rows without demo users"
+                    )
 
 
 def main():
