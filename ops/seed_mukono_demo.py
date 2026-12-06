@@ -93,12 +93,12 @@ def validate_target_environment(environ=None):
         parsed.scheme not in ("postgresql", "postgresql+psycopg")
         or parsed.hostname not in DATABASE_HOSTS
         or parsed.path != f"/{DATABASE_NAME}"
-        or not parsed.username
+        or parsed.username != "katsproperty_owner"
         or not parsed.password
         or ssl_mode != "verify-full"
     ):
         raise RuntimeError(
-            "DATABASE_URL must target the exact Mukono Neon endpoint/database "
+            "DATABASE_URL must use katsproperty_owner on the exact Mukono Neon endpoint/database "
             "with credentials and sslmode=verify-full"
         )
     for provider in ("MTN_MOMO_ENABLED", "AIRTEL_MONEY_ENABLED", "EFRIS_ENABLED"):

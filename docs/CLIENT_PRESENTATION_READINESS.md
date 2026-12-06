@@ -1,10 +1,10 @@
 # KATS — client presentation and operational readiness audit
 
 **Scope:** Single private Kats Properties operational system, **not SaaS**.
-**Review date:** 2026-12-06. **Review branch:** `perez` (current work includes PR #77).
-**Important:** Code verification and a local synthetic presentation are not a live
-Vercel/Hostwares acceptance test or a completed business launch. Do not use
-real people, bank details, tenant documents or funds for client demo.
+**Review date:** 2026-12-06. **Review branch:** `perez` (current work includes PR #78).
+**Important:** Automated CI and synthetic fixture checks are not live HTTPS
+acceptance evidence. Client review is performed only through the deployed
+Vercel preview. Do not use real people, bank details, tenant documents or funds.
 
 ## Cross-check summary
 
@@ -48,10 +48,11 @@ real people, bank details, tenant documents or funds for client demo.
 
 ## How to run the client presentation safely
 
-- **Local**: use the existing documented Docker-free PostgreSQL demo setup.
-  The local PostgreSQL CI preview carries its separate 31 *fictional* account fixture and realistic buildings, leases, invoices,
-  payments and repairs. The published CI harness checks login, scoped charts,
-  API readiness and real browser responsiveness.
+- **Client review**: use only the deployed Vercel `perez` preview URL. After
+  the remote Neon provisioning job and Vercel Preview environment are configured,
+  the owner and client review sign-in, role dashboards, rent, invoices,
+  maintenance, notifications and PWA behaviour in a real browser. Do not use
+  localhost, Docker or a local database for this acceptance process.
 - **Web**: first provision an approved commercial hosting project, run the
   guarded `ops/setup_mukono_neon_demo.py` migration/seed from an owner-controlled
   environment, create the non-owner/non-BYPASSRLS pooled runtime role, configure

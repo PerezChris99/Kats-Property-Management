@@ -1,15 +1,17 @@
-"""Prepare, migrate and seed the isolated Mukono Neon demo in one guarded run.
+"""Prepare, migrate and seed the isolated Mukono Neon preview from GitHub Actions.
 
-Run only from a protected operator machine with a direct (non-pooled) owner
-connection to the explicitly approved Neon child branch. Never call on app boot.
+This script deliberately refuses local execution and only accepts the protected
+mukono-demo GitHub Environment on the perez branch. Never call on app boot.
 """
 from __future__ import annotations
 
 import os
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
+from sqlalchemy.pool import NullPool
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
@@ -17,32 +19,20 @@ sys.path.insert(0, str(BACKEND))
 sys.path.insert(0, str(ROOT / "ops"))
 
 
-def load_private_env_file(environ=None, path=None):
-    """Load the ignored operator env file without overriding shell-provided values."""
-    env = os.environ if environ is None else environ
-    env_file = Path(path) if path is not None else ROOT / "ops" / "mukono-neon.env"
-    if not env_file.is_file():
-        return 0
-    loaded = 0
-    for line in env_file.read_text(encoding="utf-8").splitlines():
-        item = line.strip()
-        if not item or item.startswith("#") or "=" not in item:
-            continue
-        key, value = item.split("=", 1)
-        key, value = key.strip(), value.strip()
-        if key and key not in env:
-            env[key] = value
-            loaded += 1
-    return loaded
-
-
 def validate_environment(environ=None):
     """Require a separate setup opt-in and the seed script's exact target."""
     env = os.environ if environ is None else environ
+    if env.get("GITHUB_ACTIONS") != "true":
+        raise RuntimeError("Mukono provisioning must run in the protected GitHub Actions environment")
+    if env.get("GITHUB_REPOSITORY") != "PerezChris99/Kats-Property-Management":
+        raise RuntimeError("Mukono provisioning must run from the official KATS repository")
+    if env.get("GITHUB_REF") != "refs/heads/perez":
+        raise RuntimeError("Mukono preview provisioning must run from the perez branch")
     if env.get("KATS_MUKONO_NEON_SETUP") != "1":
         raise RuntimeError("KATS_MUKONO_NEON_SETUP=1 is required")
     if env.get("KATS_TASK_MODE") != "inline":
         raise RuntimeError("KATS_TASK_MODE=inline is required for the isolated demo")
+    validate_runtime_database_url(env.get("KATS_MUKONO_RUNTIME_DATABASE_URL", ""))
     for key in ("MTN_MOMO_ENABLED", "AIRTEL_MONEY_ENABLED", "EFRIS_ENABLED"):
         if env.get(key, "false").lower() != "false":
             raise RuntimeError(f"{key}=false is required for synthetic data setup")
@@ -54,6 +44,112 @@ def validate_environment(environ=None):
     if parsed.hostname and "-pooler." in parsed.hostname:
         raise RuntimeError("Pooled connections are not permitted for Alembic migrations")
     return parsed
+
+
+def validate_runtime_database_url(raw_url):
+    """Validate the restricted pooled runtime login separately from the owner URL."""
+    from urllib.parse import parse_qs, urlparse
+
+    parsed = urlparse(raw_url or "")
+    ssl_mode = parse_qs(parsed.query).get("sslmode", [""])[0]
+    if (
+        parsed.scheme not in ("postgresql", "postgresql+psycopg")
+        or parsed.hostname != "ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech"
+        or parsed.username != "kats_runtime"
+        or parsed.path != "/katsproperty"
+        or not parsed.password
+        or ssl_mode != "verify-full"
+    ):
+        raise RuntimeError(
+            "KATS_MUKONO_RUNTIME_DATABASE_URL must use kats_runtime on the approved "
+            "pooled endpoint/database with sslmode=verify-full"
+        )
+    return parsed
+
+
+def configure_runtime_role(app):
+    """Create/narrow the app role, grant schema access and test its actual login."""
+    from app.extensions import db
+
+    runtime_url = os.environ["KATS_MUKONO_RUNTIME_DATABASE_URL"]
+    parsed = validate_runtime_database_url(runtime_url)
+    role_name = "kats_runtime"
+
+    with app.app_context():
+        with db.engine.begin() as connection:
+            exists = connection.execute(
+                text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :name)"),
+                {"name": role_name},
+            ).scalar_one()
+            operation = "ALTER ROLE" if exists else "CREATE ROLE"
+            ddl = connection.execute(
+                text("""
+                    SELECT format(
+                        :prefix || ' %I WITH LOGIN PASSWORD %L '
+                        || 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
+                        :role_name, :password
+                    )
+                """),
+                {
+                    "prefix": operation,
+                    "role_name": role_name,
+                    "password": unquote(parsed.password),
+                },
+            ).scalar_one()
+            connection.exec_driver_sql(ddl)
+            connection.exec_driver_sql(
+                "GRANT CONNECT ON DATABASE katsproperty TO kats_runtime"
+            )
+            connection.exec_driver_sql(
+                "GRANT USAGE ON SCHEMA public TO kats_runtime"
+            )
+            connection.exec_driver_sql(
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kats_runtime"
+            )
+            connection.exec_driver_sql(
+                "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kats_runtime"
+            )
+            connection.exec_driver_sql("""
+                ALTER DEFAULT PRIVILEGES FOR ROLE katsproperty_owner IN SCHEMA public
+                GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kats_runtime
+            """)
+            connection.exec_driver_sql("""
+                ALTER DEFAULT PRIVILEGES FOR ROLE katsproperty_owner IN SCHEMA public
+                GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime
+            """)
+            role_state = connection.execute(text("""
+                SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
+                       rolreplication, rolbypassrls
+                FROM pg_roles WHERE rolname = 'kats_runtime'
+            """)).one()
+            if (
+                not role_state.rolcanlogin
+                or role_state.rolsuper
+                or role_state.rolcreatedb
+                or role_state.rolcreaterole
+                or role_state.rolreplication
+                or role_state.rolbypassrls
+            ):
+                raise RuntimeError("The KATS runtime role did not receive the required restricted flags")
+
+    engine = create_engine(
+        runtime_url,
+        poolclass=NullPool,
+        connect_args={"connect_timeout": 10},
+    )
+    try:
+        with engine.connect() as connection:
+            current = connection.execute(
+                text("SELECT current_user, current_database()")
+            ).one()
+            if current[0] != role_name or current[1] != "katsproperty":
+                raise RuntimeError("The restricted runtime login resolved to an unexpected identity")
+    finally:
+        engine.dispose()
+
+    print("[PASS] Restricted pooled runtime role created and login tested.")
+    print("[PASS] Runtime role: kats_runtime (NOSUPERUSER, NOBYPASSRLS).")
+    print("[PASS] Runtime endpoint: " + parsed.hostname)
 
 
 def assert_safe_database(connection):
@@ -113,7 +209,6 @@ def assert_safe_database(connection):
 
 
 def main():
-    load_private_env_file()
     validate_environment()
     from alembic.config import Config as AlembicConfig
     from alembic.script import ScriptDirectory
@@ -140,6 +235,10 @@ def main():
     # host, database, TLS, shared password and disabled financial providers.
     from seed_mukono_demo import seed
     seed()
+
+    # Create a least-privilege app login and verify that its pooled connection
+    # can authenticate before the preview environment is pointed at it.
+    configure_runtime_role(app)
 
     # Verify both Alembic and the complete dataset after the transaction commits.
     from app.models import Invoice, Lease, Property, Room, Tenant, User
