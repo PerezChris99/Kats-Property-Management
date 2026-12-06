@@ -1,0 +1,93 @@
+"""Fail-closed checks for the one-shot Mukono Neon migration + seed runner."""
+import importlib.util
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[2] / "ops" / "setup_mukono_neon_demo.py"
+SPEC = importlib.util.spec_from_file_location("setup_mukono_neon_demo", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+def valid_environment():
+    from importlib.util import spec_from_file_location, module_from_spec
+
+    path = Path(__file__).resolve().parents[2] / "ops" / "seed_mukono_demo.py"
+    spec = spec_from_file_location("seed_mukono_demo_for_setup_test", path)
+    seed = module_from_spec(spec)
+    spec.loader.exec_module(seed)
+    return {
+        "APP_ENV": "staging",
+        "KATS_MUKONO_NEON_SETUP": "1",
+        "KATS_MUKONO_DEMO_SEED": "1",
+        "KATS_MUKONO_NEON_PROJECT_ID": seed.PROJECT_ID,
+        "KATS_MUKONO_NEON_BRANCH_ID": seed.BRANCH_ID,
+        "KATS_TASK_MODE": "inline",
+        "KATS_MUKONO_DEMO_PASSWORD": "Mukono-Synthetic-Demo-2026!",
+        "DATABASE_URL": (
+            "postgresql+psycopg://katsproperty_owner:local-only@"
+            "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech/"
+            "katsproperty?sslmode=verify-full"
+        ),
+        "MTN_MOMO_ENABLED": "false",
+        "AIRTEL_MONEY_ENABLED": "false",
+        "EFRIS_ENABLED": "false",
+    }
+
+
+def test_exact_mukono_child_branch_and_explicit_setup_switch_are_required():
+    parsed = MODULE.validate_environment(valid_environment())
+    assert parsed.hostname == "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech"
+    assert parsed.path == "/katsproperty"
+
+
+def test_refuses_missing_setup_switch_or_non_inline_task_mode():
+    env = valid_environment()
+    env.pop("KATS_MUKONO_NEON_SETUP")
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_NEON_SETUP=1" in str(error)
+    else:
+        raise AssertionError("missing setup opt-in was accepted")
+
+    env = valid_environment()
+    env["KATS_TASK_MODE"] = "celery"
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_TASK_MODE=inline" in str(error)
+    else:
+        raise AssertionError("non-inline task mode was accepted")
+
+
+def test_refuses_pooled_database_url_for_migrations():
+    env = valid_environment()
+    env["DATABASE_URL"] = env["DATABASE_URL"].replace(
+        "ep-shy-violet-bc0wjfcy.", "ep-shy-violet-bc0wjfcy-pooler."
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "direct connection" in str(error) or "Pooled connections" in str(error)
+    else:
+        raise AssertionError("pooled migration connection was accepted")
+
+
+def test_refuses_wrong_branch_and_any_enabled_financial_provider():
+    env = valid_environment()
+    env["KATS_MUKONO_NEON_BRANCH_ID"] = "br-broad-bar-bckbkm2d"
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_NEON_BRANCH_ID" in str(error)
+    else:
+        raise AssertionError("default branch was accepted")
+
+    env = valid_environment()
+    env["AIRTEL_MONEY_ENABLED"] = "true"
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "AIRTEL_MONEY_ENABLED=false" in str(error)
+    else:
+        raise AssertionError("live financial provider was accepted")
