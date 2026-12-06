@@ -128,6 +128,10 @@ the Vercel preview; GitHub Actions only provisions its isolated Neon database.
    - `KATS_MUKONO_DATABASE_URL`: direct Neon connection string for
      `katsproperty_owner`, using the exact migration host above and
      `sslmode=verify-full`. Do not use the pooler for migrations.
+   - `KATS_MUKONO_RUNTIME_DATABASE_URL`: a pooled connection string for
+     user `kats_runtime`, on the runtime pooler host above, database
+     `katsproperty`, with `sslmode=verify-full`. Use a fresh random password.
+     Use this exact same secret value later as Vercel Preview `DATABASE_URL`.
    - `KATS_MUKONO_DEMO_PASSWORD`: the synthetic shared demo password.
      It is intentionally public and only for fictional `.invalid` accounts.
 2. Open **Actions → Provision Mukono preview database**. Select branch
@@ -148,35 +152,16 @@ password for client review.
 
 ### Separate application runtime role
 
-Do not use `katsproperty_owner`, Neon `owner`, a superuser, or a
-`BYPASSRLS` role in the Flask web application. After migration, create a
-separate login role in the Neon SQL editor while connected as the database
-owner. Use a newly generated secret stored only in the secret manager:
+The hosted provisioning runner creates `kats_runtime` after migration and
+seeding. It takes the password from the separately stored
+`KATS_MUKONO_RUNTIME_DATABASE_URL`, applies table/sequence/default privileges,
+forces `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`, and
+opens a real pooled connection to verify authentication as `kats_runtime`.
+It fails the provisioning run if the role is missing any restriction.
 
-```sql
-CREATE ROLE kats_runtime LOGIN PASSWORD '<new-random-secret>'
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-GRANT CONNECT ON DATABASE katsproperty TO kats_runtime;
-GRANT USAGE ON SCHEMA public TO kats_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kats_runtime;
-GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kats_runtime;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kats_runtime;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime;
-```
-
-Run those statements as `katsproperty_owner`, which owns the migrated objects,
-so the default privileges cover future tables created by that owner. Verify
-`rolsuper=false`, `rolbypassrls=false`, `rolcreaterole=false` and
-`rolcreatedb=false` for `kats_runtime` before using it. If the provider
-console does not allow those grants, stop and resolve the owner-role access;
-never substitute a Neon admin role.
-
-For the Flask application, use the **pooled runtime connection** (not the
-migration connection) and keep `DB_POOL_SIZE=1`,
-`DB_MAX_OVERFLOW=0` for serverless. Run the application's
-`release_preflight` using the restricted role after migration and grants.
+Use the exact same pooled URL stored as the GitHub Environment secret for the
+Vercel Preview `DATABASE_URL`. Keep `DB_POOL_SIZE=1` and
+`DB_MAX_OVERFLOW=0` for serverless.
 
 ### Demo login accounts
 
