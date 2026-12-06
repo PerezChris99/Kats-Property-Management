@@ -24,16 +24,16 @@ def validate_environment(environ=None):
         raise RuntimeError("KATS_MUKONO_NEON_SETUP=1 is required")
     if env.get("KATS_TASK_MODE") != "inline":
         raise RuntimeError("KATS_TASK_MODE=inline is required for the isolated demo")
-    from seed_mukono_demo import validate_target_environment
+    for key in ("MTN_MOMO_ENABLED", "AIRTEL_MONEY_ENABLED", "EFRIS_ENABLED"):
+        if env.get(key, "false").lower() != "false":
+            raise RuntimeError(f"{key}=false is required for synthetic data setup")
 
+    from seed_mukono_demo import validate_target_environment
     parsed = validate_target_environment(env)
     if parsed.hostname != "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech":
         raise RuntimeError("A direct connection to the approved Mukono branch is required")
     if parsed.hostname and "-pooler." in parsed.hostname:
         raise RuntimeError("Pooled connections are not permitted for Alembic migrations")
-    for key in ("MTN_MOMO_ENABLED", "AIRTEL_MONEY_ENABLED", "EFRIS_ENABLED"):
-        if env.get(key, "false").lower() != "false":
-            raise RuntimeError(f"{key}=false is required for synthetic data setup")
     return parsed
 
 
