@@ -66,12 +66,26 @@ def assert_safe_database(connection):
 
         users_exist = connection.execute(text("SELECT EXISTS (SELECT 1 FROM users)")).scalar_one()
         if not users_exist:
-            # With no user records, any application-table rows indicate a
-            # partial or unknown database. Refuse all such states rather than
-            # assuming empty leases/finance tables are the only relevant data.
-            for table in sorted(tables - {"alembic_version"}):
+            # Alembic installs a fixed business registry and chart of accounts;
+            # seed-permissions may also have inserted static role metadata. They
+            # are not tenant or financial activity. Everything else must be empty.
+            bootstrap_tables = {
+                "organizations", "gl_accounts", "roles", "permissions",
+                "role_permissions",
+            }
+            if "organizations" in tables:
+                legacy_org_count = connection.execute(text("""
+                    SELECT count(*) FROM organizations WHERE slug = 'kats-legacy'
+                """)).scalar_one()
+                all_org_count = connection.execute(
+                    text("SELECT count(*) FROM organizations")
+                ).scalar_one()
+                if legacy_org_count != 1 or all_org_count != 1:
+                    raise RuntimeError("Unexpected organization registry data")
+            for table in sorted(tables - {"alembic_version"} - bootstrap_tables):
+                quoted_table = connection.dialect.identifier_preparer.quote(table)
                 has_rows = connection.execute(
-                    text(f'SELECT EXISTS (SELECT 1 FROM "{table}")')
+                    text(f"SELECT EXISTS (SELECT 1 FROM {quoted_table})")
                 ).scalar_one()
                 if has_rows:
                     raise RuntimeError(
