@@ -86,59 +86,104 @@ do not use real funds or tax submissions.
 
 ## 3. Database lifecycle (operator controlled)
 
-Use a one-off protected administration environment, not the Vercel HTTP
-request handler, to perform migrations and seed demo records. Keep *migration*
-credentials separate from the restricted runtime role.
+The current synthetic web-review dataset is the **105-account Mukono fixture**,
+not the older 31-account starter fixture. It must live on the dedicated Neon
+child branch below. On 6 December 2026, a read-only check confirmed that both
+the Neon `main` branch and `mukono-demo` branch had no public application
+tables and no `alembic_version` table. Migration and seed have **not** been run.
 
-Run in the repository, with `backend` dependencies installed and all real
-values supplied by a secrets manager. For a fresh dedicated Neon
-`katsproperty` database, prefer the guarded all-in-one command; it migrates
-the complete Alembic chain, seeds permissions, writes only fictional records
-and verifies schema head and 31 accounts:
+| Target | Exact value |
+| --- | --- |
+| Neon project | `katsproperty-demo` · `little-mountain-04838983` |
+| Branch | `mukono-demo` · `br-fancy-field-bcowfi2x` |
+| Database | `katsproperty` |
+| Migration role | `katsproperty_owner` |
+| Direct migration host | `ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech` |
+| Runtime pooler host | `ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech` |
+| Alembic target | `0038_rent_advances` (current repository head) |
 
-```bash
-# Protected operator session only: NOT in a public function, deploy hook, or CI.
-# APP_ENV=staging, KATS_NEON_SETUP=1, KATS_PUBLIC_DEMO_SEED=1,
-# KATS_TASK_MODE=inline, KATS_PUBLIC_DEMO_PASSWORD=<strong-fictional-only>
-python ops/setup_neon_demo.py
+The helper `ops/setup_mukono_neon_demo.py` performs the full ordered operation:
+validate the exact target and staging switches, reject unsafe existing content,
+run the complete Alembic chain (never `create_all`), seed route permissions,
+run the existing Mukono seeder and verify the schema head plus account/property/
+room/lease/invoice counts. It writes the seeder's login sheet to the ignored
+local file `.local/mukono-demo-credentials.txt` with owner-only permissions.
+
+### Protected operator setup
+
+1. Copy `ops/mukono-neon.env.sample` to a private environment file or secret
+   manager. Replace the database password with the actual owner credential
+   from the Neon Console. Keep the direct host: **do not use the `-pooler`
+   hostname for migrations**. Do not store the completed file in Git.
+2. Install the repository's Python dependencies in a protected operator
+   environment: `python -m pip install -r backend/requirements.txt`.
+3. Load those values into the shell without echoing them, then run exactly:
+
+   ```bash
+   python ops/setup_mukono_neon_demo.py
+   ```
+
+4. A successful run must report Alembic at `0038_rent_advances` and counts of
+   105 users, 10 properties, 120 rooms, 100 tenants, 100 leases and 200
+   invoices. Stop and investigate any guard failure; do not bypass it or
+   delete data to make it pass.
+
+### Separate application runtime role
+
+Do not use `katsproperty_owner`, Neon `owner`, a superuser, or a
+`BYPASSRLS` role in the Flask web application. After migration, create a
+separate login role in the Neon SQL editor while connected as the database
+owner. Use a newly generated secret stored only in the secret manager:
+
+```sql
+CREATE ROLE kats_runtime LOGIN PASSWORD '<new-random-secret>'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT CONNECT ON DATABASE katsproperty TO kats_runtime;
+GRANT USAGE ON SCHEMA public TO kats_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kats_runtime;
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kats_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kats_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime;
 ```
 
-For a migration-only installation (no demo seed), use the explicit steps below.
-Use separate restricted `kats_runtime` credentials for the Vercel app and
-database-owner credentials only for the one-time operator migration:
+Run those statements as `katsproperty_owner`, which owns the migrated objects,
+so the default privileges cover future tables created by that owner. Verify
+`rolsuper=false`, `rolbypassrls=false`, `rolcreaterole=false` and
+`rolcreatedb=false` for `kats_runtime` before using it. If the provider
+console does not allow those grants, stop and resolve the owner-role access;
+never substitute a Neon admin role.
 
-```bash
-# Protected admin session: APP_ENV=staging, dedicated migration DB role.
-cd backend
-python -m flask --app wsgi db upgrade
-python -m flask --app wsgi seed-permissions
-cd ..
-```
+For the Flask application, use the **pooled runtime connection** (not the
+migration connection) and keep `DB_POOL_SIZE=1`,
+`DB_MAX_OVERFLOW=0` for serverless. Run the application's
+`release_preflight` using the restricted role after migration and grants.
 
-The repository also includes `ops/seed_mukono_demo.py` for the one-time 105-account synthetic Mukono dataset. **Only** use its guarded
-`APP_ENV=staging`, `KATS_PUBLIC_DEMO_SEED=1` mode against a dedicated,
-already migrated `katsproperty` Neon database after inspecting the seed
-guard and verifying that the database has no real records. Supply
-`KATS_PUBLIC_DEMO_PASSWORD` as a unique 16+ character fictional-only value
-via the secrets manager and run:
+### Demo login accounts
 
-```bash
-python ops/seed_mukono_demo.py
-```
+The seeder creates 5 staff logins and 100 tenant logins under
+`@demo.mukono.kats.invalid`. The frontend has a searchable demo account
+selector that submits through the normal Flask login endpoint. Enable it only
+for an isolated, protected synthetic review build:
 
-This demo password is **not** an administrator/business secret. If the public
-demo selector is explicitly enabled, the same value goes into
-`VITE_KATS_DEMO_PASSWORD`, which is **embedded in browser JavaScript**.
-That setting is only acceptable for fictitious accounts in a protected demo,
-never real users. On the Mukono client-demo deployment, enable `VITE_KATS_PUBLIC_DEMO=true`
-and set `VITE_KATS_DEMO_PASSWORD=Mukono-Synthetic-Demo-2026!`. The same
-value must be used by the seed script. The email addresses are reserved `.invalid`
-demo identities; never reuse the password for real users.
+- `VITE_KATS_PUBLIC_DEMO=true`
+- `VITE_KATS_DEMO_PASSWORD` set to the same value as
+  `KATS_MUKONO_DEMO_PASSWORD`.
 
-After migration, verify the restricted runtime role, current Alembic revision,
-RLS policies and the shared PostgreSQL limiter with the existing
-`python -m app.release_preflight` command from inside `backend/`.
-Do not declare the full system ready based solely on the migrations.
+The shared demo password is intentionally public and embedded in the browser
+bundle. It is suitable only for fictional accounts on an isolated demo branch.
+It is **not** an owner/staff production credential. Do not connect these
+accounts to real tenant data, real funds, SMTP invitations, payment rails or
+fiscal services.
+
+After this database setup, hosting is still a separate gate. The connected
+Vercel team was last verified as Hobby with no Kats project linked; the
+repository currently has no verified Vercel project/preview. Vercel's
+commercial plan requirement must be resolved before using it for this business
+application. Do not report the public login as working until a commercial
+hosting project is configured with the runtime URL and the HTTPS/API/DB login
+acceptance checks pass.
 
 ## 4. Environment variables
 
