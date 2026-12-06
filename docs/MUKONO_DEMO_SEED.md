@@ -94,6 +94,29 @@ includes the shared public demo password for operator reference. Existing
 accounts are not reset on rerun; use the recovery process if the credential
 sheet is lost.
 
+## Provision through GitHub Actions
+
+For an operator-run provisioning path without putting the Neon URL in a local
+file or Git, configure the repository's GitHub Environment:
+
+1. Open **Settings → Environments** and create an environment named
+   `mukono-demo`.
+2. Add an environment secret named `KATS_MUKONO_DATABASE_URL`. Its value must
+   be the connection string for the `katsproperty` database on the exact
+   `mukono-demo` branch, using `sslmode=verify-full`. Do not use the archived
+   default branch or the eventual Vercel runtime role.
+3. After this PR is merged to `main`, open **Actions → Provision Mukono demo
+   database → Run workflow** and enter `MUKONO-DEMO-BRANCH` in the confirmation
+   field. The workflow runs Alembic migrations, seeds role permissions, writes
+   the 105-account dataset, then checks tenant links and ledger balance.
+4. Confirm the workflow summary reports `verified: true` before connecting a
+   Vercel runtime role.
+
+The workflow intentionally does not run on every push and does not deploy
+anything. It is pinned to this dedicated Neon branch and is safe to rerun only
+when the existing full Mukono seed is present; it refuses partial or unrelated
+datasets.
+
 ## Demo account identities
 
 | Role | Login |

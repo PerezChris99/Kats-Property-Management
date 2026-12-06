@@ -12,6 +12,8 @@ test('public landing routes render without waiting for auth/me or database readi
   assert.ok(root.includes('const protectedPath ='));
   assert.ok(root.includes('if (!user)'), 'readiness probe is skipped until authenticated');
   assert.ok(index.includes('id="kats-boot-shell"'), 'static HTML paints a real KATS hero before JavaScript');
+  assert.ok(index.includes('role="region" aria-label="KATS Property Management page"'), 'first paint remains accessible');
+  assert.equal(index.includes('id="kats-boot-shell" aria-hidden="true"'), false);
   assert.ok(index.includes('One accountable workspace for Kats Properties.'));
   assert.equal(root.includes('if (!ready)\n        return <div className="loading">Loading Kats…</div>'), false);
 });
