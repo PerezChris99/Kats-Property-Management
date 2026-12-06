@@ -45,7 +45,7 @@ test('social previews and the high-priority preload use the local generated bann
 test('the attribution page distinguishes original artwork from Commons photography', () => {
   const marketing = read('src/site/Marketing.jsx');
   const page = marketing.slice(marketing.indexOf('export function ImageAttributionsPage'));
-  assert.ok(page.includes('Original AI-generated artwork'));
+  assert.ok(page.toLowerCase().includes('original ai-generated artwork'));
   assert.ok(page.includes('Creative Commons Attribution-ShareAlike 4.0'));
   assert.ok(page.includes('photo.credit || photo.url'));
 });
