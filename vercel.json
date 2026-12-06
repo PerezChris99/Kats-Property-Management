@@ -32,6 +32,20 @@
     },
     {
       "source": "/(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": "(?<accept>.*text/html.*)"
+        }
+      ],
+      "destination": {
+        "service": "web",
+        "path": "/index.html"
+      }
+    },
+    {
+      "source": "/(.*)",
       "destination": {
         "service": "web"
       }

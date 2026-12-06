@@ -56,6 +56,37 @@ test('release metadata and SW are private-data-safe and never cached as immutabl
 });
 
 
+
+test('Vercel serves the SPA shell on deep-link reloads without rewriting API or asset requests', () => {
+  const config = JSON.parse(read('../vercel.json'));
+  const routes = config.rewrites;
+  const htmlNavigationIndex = routes.findIndex(route =>
+    route.source === '/(.*)' &&
+    route.has?.some(condition =>
+      condition.type === 'header' &&
+      condition.key.toLowerCase() === 'accept' &&
+      (condition.value || '').includes('text/html')
+    )
+  );
+  assert.notEqual(htmlNavigationIndex, -1, 'HTML document requests need a project-level SPA fallback');
+  const htmlNavigation = routes[htmlNavigationIndex];
+  assert.deepEqual(htmlNavigation.destination, { service: 'web', path: '/index.html' });
+
+  const apiIndex = routes.findIndex(route => route.source === '/api/(.*)');
+  const readinessIndex = routes.findIndex(route => route.source === '/readyz');
+  const healthIndex = routes.findIndex(route => route.source === '/healthz');
+  const passthroughIndex = routes.findIndex((route, index) =>
+    index > htmlNavigationIndex &&
+    route.source === '/(.*)' &&
+    route.destination?.service === 'web' &&
+    !route.destination.path
+  );
+  assert.ok(apiIndex >= 0 && apiIndex < htmlNavigationIndex, 'API requests must stay on the backend service');
+  assert.ok(readinessIndex >= 0 && readinessIndex < htmlNavigationIndex);
+  assert.ok(healthIndex >= 0 && healthIndex < htmlNavigationIndex);
+  assert.ok(passthroughIndex > htmlNavigationIndex, 'non-document requests must retain their original frontend path');
+});
+
 test('manifest includes real 192 and 512 pixel raster icons, install scope and secure offline worker', () => {
   const manifest = JSON.parse(read('public/manifest.webmanifest'));
   assert.equal(manifest.display, 'standalone');

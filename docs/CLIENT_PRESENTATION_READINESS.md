@@ -1,7 +1,7 @@
 # KATS — client presentation and operational readiness audit
 
 **Scope:** Single private Kats Properties operational system, **not SaaS**.
-**Review date:** 2026-11-30. **Review branch:** `perez` PR #71.
+**Review date:** 2026-12-06. **Review branch:** `perez` (current work includes PR #77).
 **Important:** Code verification and a local synthetic presentation are not a live
 Vercel/Hostwares acceptance test or a completed business launch. Do not use
 real people, bank details, tenant documents or funds for client demo.
@@ -18,7 +18,8 @@ real people, bank details, tenant documents or funds for client demo.
 | Notifications | Per-account inbox/read state; authenticated lightweight unread count; role-scoped event fanout for incoming access, maintenance, assigned repairs, invoices, payments, expenses, privacy and disputes; no cross-tenant payload | Browser/OS background push, SMS/email alerts and device permissions need external integrations and platform acceptance |
 | Notification sounds | Original Web Audio chime in workspace header for all authenticated roles; opt-in enable/mute; visual badge; new unread only and never on history load | Browsers can prevent autoplay; users must interact to enable sound. No sound if browser tab/app closed without push |
 | PWA | Manifest, install icons, production SW, offline shell, no private API cache, release update control, Chromium built-worker/installability/offline reconnect test | Physical Android and iOS device installation/test record; HTTPS deployment |
-| PostgreSQL | Alembic migrations `0001...` through current head `0038_rent_advances`, FORCE RLS policies, restricted runtime role design; synthetic 31-account seed and CI PostgreSQL setup | **Neon `katsproperty` still has zero `public` tables at last live read.** Run protected migration and seed with DB-owner credentials and grant a restricted runtime DB role |
+| First paint | Removed the full-screen static marketing page that flashed over every route; a thin accessible progress strip is removed in React's first layout commit. Frontend build and browser/API CI pass on `perez` | Verify the deployed URL on cold cache and a slow mobile connection after an approved hosting deployment |
+| PostgreSQL | Repository Alembic chain is at `0038_rent_advances`; FORCE RLS policies and CI PostgreSQL migration/RLS checks pass. A guarded Neon runner `ops/setup_mukono_neon_demo.py` now targets the exact `mukono-demo` child branch and the 105-account synthetic fixture | **Live read on 2026-12-06 confirmed both Neon `main` and `mukono-demo` still have zero public application tables and no Alembic revision.** The migration/seed runner has been committed but not executed; a separate non-BYPASSRLS runtime role and pooled URL remain to be provisioned |
 | Redis-free deployment | `katsdb://` shared database rate limits, `KATS_TASK_MODE=inline`, protected `run-scheduled` CLI, `compose.hostwares.pg.yml` | Schedule recurring jobs using approved host cron; monitor job failures and clean expired rate-limit buckets |
 | External web presentation | Repo-root Vercel full-stack service config; read-only `ops/verify_vercel_preview.py` | Vercel project/account with permitted commercial use, secure settings, actual HTTPS URL and live acceptance evidence |
 | Hostwares future production | Existing audited legacy Compose plus Redis-free PostgreSQL Compose, proxy trust, backups and preflight docs | TLS/ingress details, DB recovery, restored backups, monitoring and signed client acceptance |
@@ -48,13 +49,17 @@ real people, bank details, tenant documents or funds for client demo.
 ## How to run the client presentation safely
 
 - **Local**: use the existing documented Docker-free PostgreSQL demo setup.
-  It carries 31 *fictional* accounts and realistic buildings, leases, invoices,
+  The local PostgreSQL CI preview carries its separate 31 *fictional* account fixture and realistic buildings, leases, invoices,
   payments and repairs. The published CI harness checks login, scoped charts,
   API readiness and real browser responsiveness.
-- **Web**: first provision the approved Vercel account, run the guarded
-  `ops/setup_neon_demo.py` migration/seed from an owner-controlled environment,
-  assign non-owner runtime credentials, configure encrypted app secrets and
-  verify `/readyz`, login/roles, PWA and notifications on the HTTPS URL.
+- **Web**: first provision an approved commercial hosting project, run the
+  guarded `ops/setup_mukono_neon_demo.py` migration/seed from an owner-controlled
+  environment, create the non-owner/non-BYPASSRLS pooled runtime role, configure
+  encrypted app secrets and verify `/readyz`, login/roles, PWA and notifications
+  on the HTTPS URL. GitHub's Vercel bot confirms the `kats_property_management`
+  project and PR preview exist, but the connected Vercel API session cannot
+  inspect the project's environment variables. The Hobby commercial-use gate
+  remains unresolved.
   `docs/VERCEL_CLIENT_PREVIEW.md` is the exact runbook.
 - **Hostwares later, Redis-free option**: select `compose.hostwares.pg.yml`,
   not `compose.hostwares.yml` (legacy Celery/Redis design). Set the approved

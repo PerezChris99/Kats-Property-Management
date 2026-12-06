@@ -11,11 +11,20 @@ test('public landing routes render without waiting for auth/me or database readi
   assert.ok(root.includes('if (!ready && protectedPath)'), 'only protected routes wait for session validation');
   assert.ok(root.includes('const protectedPath ='));
   assert.ok(root.includes('if (!user)'), 'readiness probe is skipped until authenticated');
-  assert.ok(index.includes('id="kats-boot-shell"'), 'static HTML paints a real KATS hero before JavaScript');
-  assert.ok(index.includes('role="region" aria-label="KATS Property Management page"'), 'first paint remains accessible');
-  assert.equal(index.includes('id="kats-boot-shell" aria-hidden="true"'), false);
-  assert.ok(index.includes('One accountable workspace for Kats Properties.'));
-  assert.equal(root.includes('if (!ready)\n        return <div className="loading">Loading Kats…</div>'), false);
+  assert.ok(root.includes('if (!ready)\n        return <div className="loading">Loading Kats…</div>') === false);
+  assert.ok(index.includes('id="kats-boot-progress"'), 'first document paint uses a lightweight progress strip');
+  assert.ok(index.includes('role="status" aria-label="Loading KATS"'), 'progress indicator is announced accessibly');
+  assert.ok(index.includes('id="root"'), 'React renders into the same document shell');
+  assert.equal(index.includes('One accountable workspace for Kats Properties.'), false,
+    'the static document must not render a second marketing page before React');
+  assert.equal(index.includes('id="kats-boot-shell"'), false,
+    'the previous full-screen duplicate landing page must not return');
+  assert.equal(index.includes('href="/login"'), false,
+    'route-specific links belong to React Router, not a global preloader');
+  const entry = read('src/main.jsx');
+  assert.ok(entry.includes('useLayoutEffect'));
+  assert.ok(entry.includes("document.getElementById('kats-boot-progress')?.remove()"),
+    'dismiss the progress strip in the first React commit before browser paint');
 });
 
 test('public entry page advertises a branded Open Graph preview, not a loader', () => {
