@@ -17,6 +17,9 @@ def valid_environment():
     spec.loader.exec_module(seed)
     return {
         "APP_ENV": "staging",
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_REPOSITORY": "PerezChris99/Kats-Property-Management",
+        "GITHUB_REF": "refs/heads/perez",
         "KATS_MUKONO_NEON_SETUP": "1",
         "KATS_MUKONO_DEMO_SEED": "1",
         "KATS_MUKONO_NEON_PROJECT_ID": seed.PROJECT_ID,
@@ -94,16 +97,22 @@ def test_refuses_wrong_branch_and_any_enabled_financial_provider():
 
 
 
-def test_private_env_file_loader_preserves_shell_overrides_and_equals(tmp_path):
-    env_file = tmp_path / "mukono-neon.env"
-    env_file.write_text(
-        "# protected local operator settings\n"
-        "APP_ENV=staging\n"
-        "DATABASE_URL=postgresql://role:pass=word@host/katsproperty?sslmode=verify-full\n",
-        encoding="utf-8",
-    )
-    env = {"APP_ENV": "testing"}
-    loaded = MODULE.load_private_env_file(env, env_file)
-    assert loaded == 1
-    assert env["APP_ENV"] == "testing"
-    assert env["DATABASE_URL"].startswith("postgresql://role:pass=word@")
+
+def test_provisioner_refuses_local_runs_and_non_perez_refs():
+    env = valid_environment()
+    env["GITHUB_ACTIONS"] = "false"
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "protected GitHub Actions" in str(error)
+    else:
+        raise AssertionError("local operator execution was accepted")
+
+    env = valid_environment()
+    env["GITHUB_REF"] = "refs/heads/main"
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "perez branch" in str(error)
+    else:
+        raise AssertionError("non-perez provisioning branch was accepted")
