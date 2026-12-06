@@ -97,6 +97,23 @@ def configure_runtime_role(app):
                 },
             ).scalar_one()
             connection.exec_driver_sql(ddl)
+            membership = connection.execute(text("""
+                SELECT m.admin_option, m.inherit_option, m.set_option
+                FROM pg_auth_members m
+                JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+                JOIN pg_roles member_role ON member_role.oid = m.member
+                WHERE granted_role.rolname = 'kats_runtime'
+                  AND member_role.rolname = current_user
+            """)).one_or_none()
+            if (
+                membership is None
+                or not membership.admin_option
+                or membership.inherit_option
+                or membership.set_option
+            ):
+                raise RuntimeError(
+                    "The migration owner must have non-inheriting ADMIN OPTION on kats_runtime"
+                )
             connection.exec_driver_sql(
                 "GRANT CONNECT ON DATABASE katsproperty TO kats_runtime"
             )
