@@ -56,8 +56,10 @@ real people, bank details, tenant documents or funds for client demo.
   guarded `ops/setup_mukono_neon_demo.py` migration/seed from an owner-controlled
   environment, create the non-owner/non-BYPASSRLS pooled runtime role, configure
   encrypted app secrets and verify `/readyz`, login/roles, PWA and notifications
-  on the HTTPS URL. The connected Vercel team currently has Hobby entitlement
-  and no Kats project linked; its commercial-use gate is unresolved.
+  on the HTTPS URL. GitHub's Vercel bot confirms the `kats_property_management`
+  project and PR preview exist, but the connected Vercel API session cannot
+  inspect the project's environment variables. The Hobby commercial-use gate
+  remains unresolved.
   `docs/VERCEL_CLIENT_PREVIEW.md` is the exact runbook.
 - **Hostwares later, Redis-free option**: select `compose.hostwares.pg.yml`,
   not `compose.hostwares.yml` (legacy Celery/Redis design). Set the approved
