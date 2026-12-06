@@ -27,6 +27,8 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   assert.ok(script.includes('refs/heads/perez'));
   assert.ok(script.includes('KATS_MUKONO_RUNTIME_DATABASE_URL'));
   assert.ok(script.includes('NOBYPASSRLS'));
+  assert.ok(script.includes('non-inheriting ADMIN OPTION'));
+  assert.ok(script.includes('membership.admin_option'));
   assert.ok(seed.includes('BRANCH_ID = "br-fancy-field-bcowfi2x"'));
   assert.ok(seed.includes('KATS_MUKONO_DEMO_SEED'));
   assert.ok(seed.includes('parsed.username != "katsproperty_owner"'));
