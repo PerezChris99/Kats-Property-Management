@@ -17,7 +17,7 @@ def valid_environment():
         "KATS_MUKONO_DEMO_PASSWORD": "Mukono-Synthetic-Demo-2026!",
         "DATABASE_URL": (
             "postgresql+psycopg://katsproperty_owner:local-only@"
-            "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech/"
+            "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech/"
             "katsproperty?sslmode=verify-full"
         ),
     }
@@ -25,7 +25,7 @@ def valid_environment():
 
 def test_exact_dedicated_neon_branch_is_required():
     parsed = MODULE.validate_target_environment(valid_environment())
-    assert parsed.hostname == "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech"
+    assert parsed.hostname == "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech"
     assert parsed.path == "/katsproperty"
 
 

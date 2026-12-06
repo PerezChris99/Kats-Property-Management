@@ -26,7 +26,7 @@ jobs:
       KATS_MUKONO_NEON_SETUP: "1"
       KATS_MUKONO_DEMO_SEED: "1"
       KATS_MUKONO_NEON_PROJECT_ID: little-mountain-04838983
-      KATS_MUKONO_NEON_BRANCH_ID: br-fancy-field-bcowfi2x
+      KATS_MUKONO_NEON_BRANCH_ID: br-aged-art-bc5duvy4
       KATS_MUKONO_DEMO_PASSWORD: ${{ secrets.KATS_MUKONO_DEMO_PASSWORD }}
       KATS_MUKONO_CREDENTIALS_FILE: ${{ runner.temp }}/mukono-demo-credentials.txt
       KATS_TASK_MODE: inline
