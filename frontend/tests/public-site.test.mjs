@@ -27,12 +27,12 @@ test('Ugandan property photos have verified file sources, license and visible at
   const css = read('src/site/site.css');
   const app = read('src/App.jsx');
   const photos = [...media.matchAll(/https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\/thumb\/[^']+/g)];
-  assert.equal(photos.length, 4);
-  assert.equal(new Set(photos.map(p => p[0])).size, 4);
-  assert.ok(media.includes('Brand banner'));
-  assert.ok(media.includes("kind: 'generated-banner'"));
-  assert.ok(media.includes('/images/kats-property-management-hero.avif'));
-  assert.equal(media.includes('Apartment_block_in_kololo_Kampala.jpg'), false);
+  assert.equal(photos.length, 5);
+  assert.equal(new Set(photos.map(p => p[0])).size, 5);
+  assert.ok(media.includes("A_rich_man%27s_home_in_Uganda.jpg"));
+  assert.ok(media.includes('Entebbe, Uganda'));
+  assert.equal(media.includes('generated-banner'), false);
+  assert.equal(media.includes('kats-property-management-hero.avif'), false);
   assert.ok(media.includes('Entebbe'));
   assert.ok(media.includes('creativecommons.org/licenses/by-sa/4.0'));
   assert.equal(ui.includes('className="pm-credits"'), false);
@@ -244,15 +244,16 @@ test('redundant marketing views are removed without affecting operational module
 });
 
 
-test('hero loads the local KATS banner at high priority without starting every slide simultaneously', () => {
+test('hero preloads the real Ugandan house at high priority without starting every slide simultaneously', () => {
   const html = read('index.html');
   const ui = read('src/site/Marketing.jsx');
   const media = read('src/site/media.js');
   assert.ok(html.includes('rel="preload" as="image" fetchpriority="high"'));
   assert.ok(html.includes('preconnect" href="https://thumb.wikimedia.org"'));
   assert.equal(html.includes('images.unsplash.com'), false);
-  assert.ok(media.includes('/images/kats-property-management-hero.avif'));
-  assert.equal(media.includes('960px-Apartment_block_in_kololo_Kampala.jpg'), false);
+  assert.ok(html.includes('https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/A_rich_man%27s_home_in_Uganda.jpg/1280px-A_rich_man%27s_home_in_Uganda.jpg'));
+  assert.ok(media.includes("A_rich_man%27s_home_in_Uganda.jpg"));
+  assert.equal(media.includes('kats-property-management-hero.avif'), false);
   assert.ok(ui.includes('function prime(n)'));
   assert.ok(ui.includes('const [ready, setReady]'));
   assert.ok(ui.includes('style={ready.has(n) ?'));
