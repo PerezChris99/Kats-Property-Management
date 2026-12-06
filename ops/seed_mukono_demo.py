@@ -2,8 +2,8 @@
 
 This is an operator-run, one-time seed for the dedicated Neon mukono-demo
 branch only. It refuses any other project, branch, host, database, or non-empty
-operational database. Every password is randomly generated and written only to
-an ignored local credentials file with owner-only permissions.
+operational database. All synthetic accounts share an intentionally public demo
+password that is displayed on the demo sign-in form.
 """
 from __future__ import annotations
 
@@ -216,7 +216,7 @@ def ensure_schema():
 
 
 def write_credentials(rows):
-    """Write unique login passwords to a Git-ignored, owner-only local file."""
+    """Write public demo account identities to a Git-ignored local reference file."""
     target = Path(os.getenv(
         "KATS_MUKONO_CREDENTIALS_FILE",
         str(ROOT / ".local" / "mukono-demo-credentials.txt"),

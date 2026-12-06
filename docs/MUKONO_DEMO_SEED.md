@@ -105,8 +105,7 @@ sheet is lost.
 | CARETAKER | \`caretaker@demo.mukono.kats.invalid\` |
 | TENANT | \`tenant001@demo.mukono.kats.invalid\` through \`tenant100@demo.mukono.kats.invalid\` |
 
-Open \`/login\` and use the matching email/password pair in the private login
-sheet. Every account stores its own Argon2id hash of the explicitly public test
+Open `/login`, search for an account, and select it. The email and shared public demo password are filled into the ordinary sign-in form. Every account stores its own Argon2id hash of the explicitly public test
 password in PostgreSQL. The sign-in panel exposes all 105 emails, staff roles
 and tenant identities, with a search field and a button that pre-fills the
 normal login form. The seeded accounts are test-only and must never be used
