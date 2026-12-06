@@ -1,6 +1,6 @@
 # KATS Vercel + Neon deployment
 
-**Live status (7 December 2026): NOT live / NOT accepted.** An authenticated Vercel project-creation request for the exact name `katsproperty` returned HTTP 403 forbidden, including the alternate project-creation API. No Vercel deployment or default-domain reservation succeeded. The Neon project `little-mountain-04838983` (`katsproperty-demo`), PostgreSQL 17, AWS US East, has been provisioned but is not migrated or seeded. Do not report that a public login works.
+**Live status (7 December 2026): NOT live / NOT accepted.** An authenticated Vercel project-creation request for the exact name `katsproperty` returned HTTP 403 forbidden, including the alternate project-creation API. No Vercel deployment or default-domain reservation succeeded. The Neon project `little-mountain-04838983` (`katsproperty-demo`), PostgreSQL 17, AWS US East, exists. The `mukono-demo` branch has a manually provisioned schema and a manually inserted Alembic head marker; the official Alembic runner has not run, and the synthetic fixture is not seeded. Do not report that migrations or a public login are verified.
 
 ## Latest verified infrastructure state — 7 December 2026
 
@@ -18,7 +18,7 @@
 
 This repository is **Flask + React/Vite**, not NextAuth or Next.js. The Vercel Services manifest at `/vercel.json` describes a `frontend/` Vite web service and `backend/` Flask API service via `wsgi:app`. It routes `/api/*`, `/healthz`, and `/readyz` to Flask and everything else to React. The frontend service retains SPA deep links.
 
-The runtime presently requires **Redis for shared rate limits** and **a Celery worker + scheduler for recurring jobs**. Vercel hosting and Neon alone do not supply those services. Do not set Flask-Limiter to memory in production, mark a queue integration configured without testing it, or claim payments/notifications are live. Managed Redis and a compatible worker/scheduler or verified Vercel Queues/Celery integration must be approved before release. External MTN/Airtel/EFRIS and file-storage/scan providers remain disabled unless independently configured and accepted.
+For the isolated client-review configuration, the repository supports PostgreSQL-backed shared rate limits (`RATELIMIT_STORAGE_URI=katsdb://`) and inline request-triggered work without Redis/Celery. This does not schedule recurring jobs: an approved external scheduler must invoke the protected CLI. Other production configurations must use the exact shared rate-limit and worker architecture they have actually deployed. Never use per-process memory rate limits or claim a scheduler/provider is live without an observed test. External MTN/Airtel/EFRIS and file-storage/scan providers remain disabled unless independently configured and accepted.
 
 ## Public demonstration safety model
 
