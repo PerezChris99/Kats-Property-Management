@@ -28,7 +28,7 @@ test('Ugandan property photos have verified file sources, license and visible at
   const app = read('src/App.jsx');
   const photos = [...media.matchAll(/https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\/thumb\/[^']+/g)];
   assert.equal(photos.length, 4);
-  assert.equal(new Set(photos.map(p => p[0])).size, 5);
+  assert.equal(new Set(photos.map(p => p[0])).size, 4);
   assert.ok(media.includes('Brand banner'));
   assert.ok(media.includes("kind: 'generated-banner'"));
   assert.ok(media.includes('/images/kats-property-management-hero.avif'));
@@ -244,14 +244,15 @@ test('redundant marketing views are removed without affecting operational module
 });
 
 
-test('hero loads first Wikimedia image at high priority without starting every slide simultaneously', () => {
+test('hero loads the local KATS banner at high priority without starting every slide simultaneously', () => {
   const html = read('index.html');
   const ui = read('src/site/Marketing.jsx');
   const media = read('src/site/media.js');
   assert.ok(html.includes('rel="preload" as="image" fetchpriority="high"'));
   assert.ok(html.includes('preconnect" href="https://thumb.wikimedia.org"'));
   assert.equal(html.includes('images.unsplash.com'), false);
-  assert.ok(media.includes('960px-Apartment_block_in_kololo_Kampala.jpg'));
+  assert.ok(media.includes('/images/kats-property-management-hero.avif'));
+  assert.equal(media.includes('960px-Apartment_block_in_kololo_Kampala.jpg'), false);
   assert.ok(ui.includes('function prime(n)'));
   assert.ok(ui.includes('const [ready, setReady]'));
   assert.ok(ui.includes('style={ready.has(n) ?'));
