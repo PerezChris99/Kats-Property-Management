@@ -7,11 +7,12 @@ production target. A GitHub build passing is not proof a Vercel URL is working.
 
 ## 1. Account and release boundary
 
-The connected Vercel team was on the **Hobby** plan when prepared. Vercel's
-Hobby terms restrict use to personal/non-commercial projects, so **upgrade to
-Pro or use a suitably authorized commercial team before exposing this business
-application to the client**. No live project or URL is created merely by these
-source changes.
+As verified on 6 December 2026, the connected Vercel team is on the **Hobby**
+plan, has no Kats project linked, and the project search returns no Kats project.
+Vercel's Hobby terms restrict use to personal/non-commercial projects, so
+**upgrade to Pro or use a suitably authorized commercial team before exposing
+this business application to the client**. No live project or URL currently
+exists for this repository.
 
 In Vercel, connect the private GitHub repository
 `PerezChris99/Kats-Property-Management` under the approved account:
