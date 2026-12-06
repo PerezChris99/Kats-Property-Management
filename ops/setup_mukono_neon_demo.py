@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
@@ -90,7 +91,7 @@ def configure_runtime_role(app):
                 {
                     "prefix": operation,
                     "role_name": role_name,
-                    "password": parsed.password,
+                    "password": unquote(parsed.password),
                 },
             ).scalar_one()
             connection.exec_driver_sql(ddl)
@@ -139,7 +140,7 @@ def configure_runtime_role(app):
             current = connection.execute(
                 text("SELECT current_user, current_database()")
             ).one()
-            if current.current_user != role_name or current.current_database != "katsproperty":
+            if current[0] != role_name or current[1] != "katsproperty":
                 raise RuntimeError("The restricted runtime login resolved to an unexpected identity")
     finally:
         engine.dispose()
