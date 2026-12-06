@@ -32,6 +32,7 @@ jobs:
       KATS_MUKONO_CREDENTIALS_FILE: ${{ runner.temp }}/mukono-demo-credentials.txt
       KATS_TASK_MODE: inline
       DATABASE_URL: ${{ secrets.KATS_MUKONO_DATABASE_URL }}
+      KATS_MUKONO_RUNTIME_DATABASE_URL: ${{ secrets.KATS_MUKONO_RUNTIME_DATABASE_URL }}
       MTN_MOMO_ENABLED: "false"
       AIRTEL_MONEY_ENABLED: "false"
       EFRIS_ENABLED: "false"
@@ -49,6 +50,10 @@ jobs:
           }
           test -n "${KATS_MUKONO_DEMO_PASSWORD:-}" || {
             echo "::error::Add KATS_MUKONO_DEMO_PASSWORD to the mukono-demo environment secrets."
+            exit 1
+          }
+          test -n "${KATS_MUKONO_RUNTIME_DATABASE_URL:-}" || {
+            echo "::error::Add KATS_MUKONO_RUNTIME_DATABASE_URL to the mukono-demo environment secrets."
             exit 1
           }
 
