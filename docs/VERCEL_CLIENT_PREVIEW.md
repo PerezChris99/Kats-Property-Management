@@ -98,17 +98,15 @@ do not use real funds or tax submissions.
 
 The current synthetic web-review dataset is the **105-account Mukono fixture**,
 not the older 31-account starter fixture. It must live on the dedicated Neon
-child branch below. On 6 December 2026, a read-only check confirmed that both
-the Neon `main` branch and `mukono-demo` branch had no public application
-tables and no `alembic_version` table. Migration and seed have **not** been run.
+child branch below. On 7 December 2026, the original manually stamped branch was preserved as `mukono-demo-manual-stamp-archive`. The canonical `mukono-demo` was rebuilt from the empty Neon `main` branch and the actual Alembic chain executed to head `0039_query_path_indexes`. Route permissions were seeded. The 105-account fixture and hosted runtime connection remain pending.
 
 | Target | Exact value |
 | --- | --- |
 | Neon project | `katsproperty-demo` · `little-mountain-04838983` |
-| Branch | `mukono-demo` · `br-fancy-field-bcowfi2x` |
+| Branch | `mukono-demo` · `br-aged-art-bc5duvy4` (archive: `br-fancy-field-bcowfi2x`) |
 | Database | `katsproperty` |
 | Migration role | `katsproperty_owner` |
-| Direct migration host | `ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech` |
+| Direct migration host | `ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech` |
 | Runtime pooler host | `ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech` |
 | Alembic target | `0039_query_path_indexes` (current repository head) |
 
@@ -117,36 +115,20 @@ chain, seeds route permissions, runs the guarded Mukono seeder and verifies
 the schema head, expected record counts, high-traffic B-tree indexes, `pg_trgm`
 substring-search indexes, shared rate-limit storage and forced row-level security.
 Migration `0039_query_path_indexes` adds deterministic list-order indexes and
-GIN trigram indexes for the application's bounded `ILIKE` search fields. It refuses to run anywhere
-except the protected GitHub Actions `mukono-demo` environment on branch
-`perez`. **Do not run migrations or acceptance tests on a local machine.**
+GIN trigram indexes for the application's bounded `ILIKE` search fields. It is pinned to the exact project, branch ID, database, direct owner endpoint and runtime pooler. It supports either the protected GitHub Actions path or a secured one-off operator runner with `KATS_MUKONO_OPERATOR_RUN=1`. Never run it on the public web host, against Neon `main`, or with real/customer data.
 
-### Provision remotely through GitHub Actions
+### Provision through the isolated operator runner
 
-This is a one-time, hosted database operation. The client-facing app remains
-the Vercel preview; GitHub Actions only provisions its isolated Neon database.
+The 7 December migration rebuild was executed on a temporary operator runner using the repository's own Python dependencies. No GitHub Actions workflow was required. The remaining seed/setup pass uses the same guarded script.
 
-1. In the GitHub repository, open **Settings → Environments → mukono-demo**.
-   Add these as environment secrets:
-   - `KATS_MUKONO_DATABASE_URL`: direct Neon connection string for
-     `katsproperty_owner`, using the exact migration host above and
-     `sslmode=verify-full`. Do not use the pooler for migrations.
-   - `KATS_MUKONO_RUNTIME_DATABASE_URL`: a pooled connection string for
-     user `kats_runtime`, on the runtime pooler host above, database
-     `katsproperty`, with `sslmode=verify-full`. Use a fresh random password.
-     Use this exact same secret value later as Vercel Preview `DATABASE_URL`.
-   - `KATS_MUKONO_DEMO_PASSWORD`: the synthetic shared demo password.
-     It is intentionally public and only for fictional `.invalid` accounts.
-2. Open **Actions → Provision Mukono preview database**. Select branch
-   `perez`, enter `MUKONO-DEMO-BRANCH`, and run the workflow.
-3. The hosted job checks out `perez`, applies migrations, seeds the 105
-   synthetic accounts, then verifies all tenancy, invoice, receipt-journal and
-   balanced-ledger invariants. It fails closed on any unexpected target or
-   existing non-demo data. No database password is printed or uploaded.
-4. Wait for the workflow to finish successfully before adding the runtime
-   database URL to the Vercel preview environment. A failed run must be
-   investigated; never delete tables or bypass the guards.
+1. Supply `DATABASE_URL` from the direct `katsproperty_owner` connection on the exact migration host, with `sslmode=verify-full` and a trusted CA certificate. Supply `KATS_MUKONO_RUNTIME_DATABASE_URL` from the exact `kats_runtime` pooled endpoint, also with `sslmode=verify-full`.
+2. Supply `APP_ENV=staging`, `KATS_MUKONO_OPERATOR_RUN=1`, `KATS_MUKONO_NEON_SETUP=1`, `KATS_MUKONO_DEMO_SEED=1`, the exact project/branch IDs, a 16+ character `KATS_MUKONO_DEMO_PASSWORD`, `KATS_TASK_MODE=inline`, and all payment/fiscal provider flags set to `false`.
+3. From the repository root run `python ops/setup_mukono_neon_demo.py`, then `python ops/verify_mukono_demo.py`. The script refuses any wrong host, branch, database, runtime role, unverified TLS, real-user data or enabled provider.
+4. Install only the restricted pooled runtime URL in the Vercel Preview environment after the actual login and RLS tests pass. Never place the owner DSN in Vercel runtime settings.
 
+### Optional protected GitHub Actions path
+
+The `Provision Mukono preview database` workflow remains available as an alternative. Configure the protected `mukono-demo` environment secrets, select `perez`, enter `MUKONO-DEMO-BRANCH`, and verify both job success and the full seed report before using the preview.
 The workflow uses a protected GitHub Actions Environment and serializes
 provisioning so two seed runs cannot overlap. The credential sheet is written
 only to the short-lived hosted runner and is not committed or published as an
