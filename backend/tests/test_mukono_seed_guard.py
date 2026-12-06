@@ -17,7 +17,7 @@ def valid_environment():
         "KATS_MUKONO_DEMO_PASSWORD": "Mukono-Synthetic-Demo-2026!",
         "DATABASE_URL": (
             "postgresql+psycopg://katsproperty_owner:local-only@"
-            "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech/"
+            "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech/"
             "katsproperty?sslmode=verify-full"
         ),
     }
