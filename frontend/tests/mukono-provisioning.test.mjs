@@ -18,11 +18,6 @@ test('Mukono seed workflow is manual, confirmation-gated and keeps database cred
   assert.ok(script.includes('KATS_MUKONO_DEMO_SEED'));
 });
 
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-
-const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
 test('database verifier checks tenant links, reconciled invoices and double-entry control totals', () => {
   const verifier = read('../ops/verify_mukono_demo.py');

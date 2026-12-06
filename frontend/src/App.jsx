@@ -874,7 +874,7 @@ export default function App() {
             window.removeEventListener('online', wake);
             document.removeEventListener('visibilitychange', wake);
         };
-    }, [user?.id]);
+    }, [user]);
 
     const navigate = useNavigate();
     const location = useLocation();
