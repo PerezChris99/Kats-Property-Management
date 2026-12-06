@@ -9,7 +9,8 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   const script = read('../ops/setup_mukono_neon_demo.py');
   const seed = read('../ops/seed_mukono_demo.py');
   assert.ok(workflow.includes('workflow_dispatch:'));
-  assert.ok(workflow.includes('workflow-guard:'));
+  assert.equal(workflow.includes('push:'), false);
+  assert.equal(workflow.includes('workflow-guard:'), false);
   assert.ok(workflow.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_target"));
   assert.ok(workflow.includes('MUKONO-DEMO-BRANCH'));
   assert.ok(workflow.includes('environment: mukono-demo'));
@@ -34,7 +35,7 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
 test('runtime role must be least-privilege and authenticate on the dedicated pooled endpoint', () => {
   const script = read('../ops/setup_mukono_neon_demo.py');
   assert.ok(script.includes('ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech'));
-  for (const flag of ['NOSUPERUSER','NOCREATEDB','NOCREATEROLE','NOREPLICATION','NOBYPASSRLS']) {
+  for (const flag of ['NOSUPERUSER','NOCREATEDB','NOCREATEROLE','NOINHERIT','NOREPLICATION','NOBYPASSRLS']) {
     assert.ok(script.includes(flag), 'missing runtime restriction: ' + flag);
   }
   assert.ok(script.includes('SELECT current_user, current_database()'));
