@@ -1,10 +1,23 @@
 # KATS — client presentation and operational readiness audit
 
 **Scope:** Single private Kats Properties operational system, **not SaaS**.
-**Review date:** 2026-12-06. **Review branch:** `perez` (current work includes PR #78).
+**Review date:** 2026-12-07. **Review branch:** `perez`; latest shared code baseline is `c30a5c6` (PR #79).
 **Important:** Automated CI and synthetic fixture checks are not live HTTPS
 acceptance evidence. Client review is performed only through the deployed
 Vercel preview. Do not use real people, bank details, tenant documents or funds.
+
+
+## Live Neon audit — 7 December 2026
+
+- GitHub `perez` and `main` both point to `c30a5c6ba32789b2adf7df0fe09544ee8c3e303b`.
+- Neon project `little-mountain-04838983`; database `katsproperty`; isolated branch `mukono-demo` (`br-fancy-field-bcowfi2x`).
+- `mukono-demo` contains the manually provisioned schema but no business/demo rows in users, properties, rooms, tenants, leases, invoices or payments.
+- All 31 index names required by migration `0039_query_path_indexes` are present. This is structural evidence only, not evidence that Alembic executed.
+- The runtime role is a non-owner, non-superuser, non-`BYPASSRLS` login with a 10-connection limit. Password-based connection and deployed Flask authentication have not been tested; do not wire real users to it yet.
+- The failed attempt to change the owner-to-runtime role membership was rolled back; the final membership has one row and `ADMIN=true`, `INHERIT=false`, `SET=false`.
+- No GitHub Actions run was started. No source files or demo records were changed during the live database audit.
+
+**Migration blocker:** do not trust `0039_query_path_indexes` as an applied migration. Because the existing Alembic version row already says `0039`, an ordinary `flask db upgrade` can no-op. Rebuild/migrate a clean isolated database through the repository's actual Alembic chain, or perform a complete independently reviewed schema reconciliation before any seed or deployment. Never stamp the revision again to bypass this gate.
 
 ## Cross-check summary
 
@@ -19,7 +32,7 @@ Vercel preview. Do not use real people, bank details, tenant documents or funds.
 | Notification sounds | Original Web Audio chime in workspace header for all authenticated roles; opt-in enable/mute; visual badge; new unread only and never on history load | Browsers can prevent autoplay; users must interact to enable sound. No sound if browser tab/app closed without push |
 | PWA | Manifest, install icons, production SW, offline shell, no private API cache, release update control, Chromium built-worker/installability/offline reconnect test | Physical Android and iOS device installation/test record; HTTPS deployment |
 | First paint | Removed the full-screen static marketing page that flashed over every route; a thin accessible progress strip is removed in React's first layout commit. Frontend build and browser/API CI pass on `perez` | Verify the deployed URL on cold cache and a slow mobile connection after an approved hosting deployment |
-| PostgreSQL | Repository Alembic chain is at `0038_rent_advances`; FORCE RLS policies and CI PostgreSQL migration/RLS checks pass. A guarded Neon runner `ops/setup_mukono_neon_demo.py` now targets the exact `mukono-demo` child branch and the 105-account synthetic fixture | **Live read on 2026-12-06 confirmed both Neon `main` and `mukono-demo` still have zero public application tables and no Alembic revision.** The migration/seed runner has been committed but not executed; a separate non-BYPASSRLS runtime role and pooled URL remain to be provisioned |
+| PostgreSQL | Repository Alembic chain contains revisions `0001`–`0039`; automated PostgreSQL migration/RLS tests exist. A guarded Neon runner `ops/setup_mukono_neon_demo.py` now targets the exact `mukono-demo` child branch and the 105-account synthetic fixture | **Live read on 2026-12-07:** Neon `main` has zero public application tables and no Alembic revision. `mukono-demo` has 59 public tables, 225 indexes, `pg_trgm`, 25 non-internal triggers, 7 application functions, 11 FORCE-RLS tables and 12 policies. It reports `0039_query_path_indexes`, but that revision was manually stamped; the Alembic runner did not execute, so migration provenance is unverified. No demo data is present. A restricted `kats_runtime` login has since been created on this branch with `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOINHERIT` and `NOBYPASSRLS`; its 59-table CRUD grants and no-actor RLS denial were checked under `SET ROLE`. Actual password authentication and Flask connectivity are still unverified. The current Neon administration connection is pinned to `owner`, and the setup/seed scripts still expect `katsproperty_owner`. |
 | Redis-free deployment | `katsdb://` shared database rate limits, `KATS_TASK_MODE=inline`, protected `run-scheduled` CLI, `compose.hostwares.pg.yml` | Schedule recurring jobs using approved host cron; monitor job failures and clean expired rate-limit buckets |
 | External web presentation | Repo-root Vercel full-stack service config; read-only `ops/verify_vercel_preview.py` | Vercel project/account with permitted commercial use, secure settings, actual HTTPS URL and live acceptance evidence |
 | Hostwares future production | Existing audited legacy Compose plus Redis-free PostgreSQL Compose, proxy trust, backups and preflight docs | TLS/ingress details, DB recovery, restored backups, monitoring and signed client acceptance |

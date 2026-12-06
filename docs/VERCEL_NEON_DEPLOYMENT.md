@@ -1,12 +1,24 @@
 # KATS Vercel + Neon deployment
 
-**Status (11 November 2026): source prepared; NOT live.** An authenticated Vercel project-creation request for the exact name `katsproperty` returned HTTP 403 forbidden, including the alternate project-creation API. No Vercel deployment or default-domain reservation succeeded. The Neon project `little-mountain-04838983` (`katsproperty-demo`), PostgreSQL 17, AWS US East, has been provisioned but is not migrated or seeded. Do not report that a public login works.
+**Live status (7 December 2026): NOT live / NOT accepted.** An authenticated Vercel project-creation request for the exact name `katsproperty` returned HTTP 403 forbidden, including the alternate project-creation API. No Vercel deployment or default-domain reservation succeeded. The Neon project `little-mountain-04838983` (`katsproperty-demo`), PostgreSQL 17, AWS US East, exists. The `mukono-demo` branch has a manually provisioned schema and a manually inserted Alembic head marker; the official Alembic runner has not run, and the synthetic fixture is not seeded. Do not report that migrations or a public login are verified.
+
+## Latest verified infrastructure state — 7 December 2026
+
+- GitHub `main` and `perez` are aligned at `c30a5c6ba32789b2adf7df0fe09544ee8c3e303b`.
+- Neon project `little-mountain-04838983`, database `katsproperty`, child branch `mukono-demo` (`br-fancy-field-bcowfi2x`). Neon `main` is empty; `mukono-demo` contains 59 public tables, 225 indexes, `pg_trgm`, 25 non-internal triggers, 7 application functions, 11 FORCE-RLS tables and 12 policies.
+- `mukono-demo` reports Alembic `0039_query_path_indexes`, but the revision was inserted manually. The repository's Alembic runner has not executed. **Do not run the normal upgrade/seed sequence against this stamped schema as though it were a fresh migration.** Alembic may treat it as already current.
+- The intended 105-account Mukono fixture is absent. Core business tables are empty.
+- A restricted `kats_runtime` role has been created with `NOBYPASSRLS`, no elevated role/database privileges and explicit CRUD access to existing application tables. Role flags/grants and RLS denial without an actor context have been inspected. Actual password login, the Flask connection and runtime API remain unverified.
+- The connected Vercel team exposes no Kats project. That does not rule out a project under another Vercel account/team. No verified Vercel URL or live Kats deployment is available from the current connection.
+- GitHub Actions were not run during this audit.
+
+**Next safe path:** preserve `mukono-demo` as an audit snapshot; run the genuine Alembic chain on a clean isolated branch/database using the repository's Python environment; compare schema head and migration objects; provision and test the runtime DSN; then seed and verify the synthetic fixture. Do not connect real users or live payment/fiscal providers until release preflight and external acceptance pass.
 
 ## Application architecture
 
 This repository is **Flask + React/Vite**, not NextAuth or Next.js. The Vercel Services manifest at `/vercel.json` describes a `frontend/` Vite web service and `backend/` Flask API service via `wsgi:app`. It routes `/api/*`, `/healthz`, and `/readyz` to Flask and everything else to React. The frontend service retains SPA deep links.
 
-The runtime presently requires **Redis for shared rate limits** and **a Celery worker + scheduler for recurring jobs**. Vercel hosting and Neon alone do not supply those services. Do not set Flask-Limiter to memory in production, mark a queue integration configured without testing it, or claim payments/notifications are live. Managed Redis and a compatible worker/scheduler or verified Vercel Queues/Celery integration must be approved before release. External MTN/Airtel/EFRIS and file-storage/scan providers remain disabled unless independently configured and accepted.
+For the isolated client-review configuration, the repository supports PostgreSQL-backed shared rate limits (`RATELIMIT_STORAGE_URI=katsdb://`) and inline request-triggered work without Redis/Celery. This does not schedule recurring jobs: an approved external scheduler must invoke the protected CLI. Other production configurations must use the exact shared rate-limit and worker architecture they have actually deployed. Never use per-process memory rate limits or claim a scheduler/provider is live without an observed test. External MTN/Airtel/EFRIS and file-storage/scan providers remain disabled unless independently configured and accepted.
 
 ## Public demonstration safety model
 

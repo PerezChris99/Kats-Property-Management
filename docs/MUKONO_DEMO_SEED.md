@@ -51,6 +51,12 @@ medians of UGX 500,000 for two-bedroom and UGX 600,000 for three-bedroom
 apartments. Local rents vary by building, furnishing, condition and exact
 location.
 
+## Current branch warning — 7 December 2026
+
+**Do not execute the seed commands below against the current `mukono-demo` schema yet.** The live branch has 59 tables and reports Alembic `0039_query_path_indexes`, but that revision was manually inserted; the actual Alembic migration runner has not executed. Since Alembic sees the stamped head, `flask db upgrade` may do nothing. Migration provenance must be repaired first on a clean isolated database/branch. The current Neon administration connector is pinned to the `owner` role, while this version of the seed script validates a `katsproperty_owner` login; that identity mismatch must also be reconciled before running it.
+
+A restricted `kats_runtime` login was created on `mukono-demo` on 7 December with `NOBYPASSRLS` and no elevated role/database privileges. It has CRUD grants for all 59 existing tables and default grants for tables created by the current `owner` role. This does **not** prove password authentication or Flask connectivity; its password has not been installed in a hosting environment. Do not interpret this as permission to skip the real login test.
+
 ## Run once on the isolated branch
 
 1. In Neon, select project \`katsproperty-demo\`, branch \`mukono-demo\`,
