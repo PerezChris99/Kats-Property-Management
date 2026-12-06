@@ -1,15 +1,13 @@
-/* The first slide is original KATS brand artwork. The four remaining
- * photographic references are Wikimedia Commons contributions; their source
- * links and CC BY-SA 4.0 license are listed on /image-attributions.
- * The photographed buildings are illustrative, not represented as KATS clients.
+/* Five real Ugandan residential photographs, credited to Wikimedia Commons
+ * contributors and licensed under Creative Commons Attribution-ShareAlike 4.0.
+ * They are illustrative photographs, not represented as Kats Properties clients.
  */
 export const PHOTOS = [
   {
-    url: '/images/kats-property-management-hero.avif',
-    alt: 'Modern apartment complex with balcony-fronted residences, tropical palms, landscaped gardens and a paved drive.',
-    author: 'KATS · Original AI-generated artwork',
-    location: 'Brand banner',
-    kind: 'generated-banner'
+    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/A_rich_man%27s_home_in_Uganda.jpg/1280px-A_rich_man%27s_home_in_Uganda.jpg',
+    alt: 'A two-storey residential home in Entebbe, Uganda, with brick walls, a green metal gate and a terracotta-tiled roof.',
+    author: 'Alvinategyeka', location: 'Entebbe, Uganda',
+    credit: 'https://commons.wikimedia.org/wiki/File:A_rich_man%27s_home_in_Uganda.jpg'
   },
   {
     url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Apartments_in_Kampala_City%2C_Uganda.jpg/1280px-Apartments_in_Kampala_City%2C_Uganda.jpg',

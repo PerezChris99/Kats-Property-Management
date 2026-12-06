@@ -31,7 +31,7 @@ def page(browser):
 
 def test_public_landing_and_login_link(page):
     page.goto(BASE + "/", wait_until="domcontentloaded")
-    expect(page.get_by_role("heading", level=1)).to_contain_text("KATS Property Management")
+    expect(page.get_by_role("heading", level=1)).to_contain_text("From rent due to repairs done")
     page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Sign in").click()
     expect(page).to_have_url(re.compile(r"/login$"))
     expect(page.get_by_role("heading", name="Sign in to your account")).to_be_visible()
@@ -195,8 +195,8 @@ def test_access_request_is_submitted_to_backend_without_auto_account(page):
     expect(page).to_have_url(re.compile(r"/request-access$"))
 
 
-def test_generated_brand_banner_stays_composed_on_scroll_and_closing_cta_is_unboxed(browser):
-    """The generated banner keeps its embedded typography and avoids parallax cropping."""
+def test_hero_depth_moves_on_scroll_and_closing_cta_is_unboxed(browser):
+    """Real scroll motion and actionable closing link, without a floating card."""
     context = browser.new_context(
         viewport={"width": 1365, "height": 850}, reduced_motion="no-preference"
     )
@@ -204,15 +204,15 @@ def test_generated_brand_banner_stays_composed_on_scroll_and_closing_cta_is_unbo
     try:
         page.goto(BASE + "/", wait_until="domcontentloaded")
         hero = page.locator(".pm-hero")
-        expect(hero).to_have_class(re.compile(r"pm-hero-brand-banner"))
-        expect(hero.locator(".pm-hero-images")).to_be_visible()
-        expect(page.get_by_role("heading", level=1)).to_contain_text("KATS Property Management")
-        assert hero.locator(".pm-hero-copy").count() == 0
-        assert hero.locator(".pm-hero-brand-accessible").count() == 1
+        expect(hero.locator(".pm-hero-copy")).to_be_visible()
+        assert hero.locator(".pm-hero-panel").count() == 0
         page.evaluate("window.scrollTo(0, 320)")
-        assert hero.locator(".pm-hero-images").evaluate(
-            "el => getComputedStyle(el).transform"
-        ) == "none"
+        page.wait_for_function("""() => {
+            const hero = document.querySelector('.pm-hero');
+            return Number.parseFloat(
+                getComputedStyle(hero).getPropertyValue('--pm-parallax-y')
+            ) > 12;
+        }""", timeout=6000)
         endcap = page.get_by_role("region", name="Get started with KATS")
         expect(endcap).to_be_visible()
         assert endcap.locator(".pm-glass, .pm-hero-panel, .pm-access-line").count() == 0
@@ -224,7 +224,6 @@ def test_generated_brand_banner_stays_composed_on_scroll_and_closing_cta_is_unbo
         ) == "rgb(237, 245, 250)"
     finally:
         context.close()
-
 
 def test_hero_respects_reduced_motion(browser):
     context = browser.new_context(
@@ -250,7 +249,7 @@ def test_legacy_marketing_urls_redirect_to_home_sections(page, legacy, section):
     page.goto(BASE + legacy, wait_until="domcontentloaded")
     expect(page).to_have_url(re.compile(r"/#" + re.escape(section) + r"$"))
     expect(page.locator("#" + section)).to_be_visible()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("KATS Property Management")
+    expect(page.get_by_role("heading", level=1)).to_contain_text("From rent due to repairs done")
 
 
 def test_public_navigation_is_management_first(page):
@@ -296,8 +295,7 @@ def test_uganda_legal_context_and_media_attribution_are_available(page):
         "link", name="Image licenses").click()
     expect(page).to_have_url(re.compile(r"/image-attributions$"))
     expect(page.get_by_role("heading", name="Image sources & licenses")).to_be_visible()
-    assert page.get_by_role("link", name="Creative Commons Attribution-ShareAlike 4.0").count() == 4
-    expect(page.get_by_text("Original artwork, no third-party photo license")).to_be_visible()
+    assert page.get_by_role("link", name="Creative Commons Attribution-ShareAlike 4.0").count() == 5
 
 
 def test_first_hero_image_is_preloaded_and_typography_is_editorial(page):
@@ -1014,7 +1012,7 @@ def test_public_floating_mega_navigation_and_halftone(browser, width, height):
         assert "blur(" in css["blur"], css
         assert css["padding"] == "8px", css
         assert "radial-gradient" in css["halftone"], css
-        expect(page.get_by_role("heading", name="KATS Property Management")).to_be_visible()
+        expect(page.get_by_role("heading", name=re.compile("From rent due"))).to_be_visible()
         expect(page.get_by_role("heading", name=re.compile("Less chasing"))).to_have_count(1)
         if width > 1100:
             page.get_by_role("button", name="Operations", exact=True).click()
