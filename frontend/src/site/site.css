@@ -653,3 +653,70 @@
   .pm-feature-grid{grid-template-columns:minmax(0,1fr)}
   .pm-step-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Original KATS brand banner: preserve the entire 16:9 artwork and its baked-in copy.
+   Carousel controls sit in their own navy rail so they never cover the tagline on mobile. */
+.pm-hero.pm-hero-brand-banner{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto 46px;
+  min-height:0;
+  height:auto;
+  aspect-ratio:auto;
+  align-items:stretch;
+  background:#071c39;
+}
+.pm-hero-brand-banner .pm-hero-images{
+  position:relative;
+  inset:auto;
+  z-index:0;
+  width:100%;
+  aspect-ratio:16/9;
+  overflow:hidden;
+  transform:none!important;
+  will-change:auto;
+  pointer-events:none;
+}
+.pm-hero-brand-banner .pm-slide.is-brand-banner{
+  background-size:100% 100%;
+  background-position:center;
+  background-repeat:no-repeat;
+  transition:none;
+  will-change:auto;
+}
+.pm-hero-brand-banner .pm-hero-shade,
+.pm-hero-brand-banner .pm-hero-inner{display:none}
+.pm-hero-brand-banner .pm-carousel-bottom{
+  position:relative;
+  inset:auto;
+  left:auto;
+  right:auto;
+  bottom:auto;
+  width:100%;
+  min-height:46px;
+  padding:4px clamp(14px,3vw,32px);
+  background:#071c39;
+  justify-content:space-between;
+  box-sizing:border-box;
+}
+.pm-hero-brand-banner .pm-carousel-controls button{
+  width:34px;
+  height:34px;
+}
+
+
+/* The image contains visible brand copy; keep equivalent semantic text available
+   to assistive technology without placing duplicate typography over the artwork. */
+.pm-hero-brand-accessible{
+  position:absolute!important;
+  width:1px!important;
+  height:1px!important;
+  padding:0!important;
+  margin:-1px!important;
+  overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;
+  clip-path:inset(50%)!important;
+  white-space:nowrap!important;
+  border:0!important;
+}
