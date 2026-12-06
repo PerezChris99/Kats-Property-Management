@@ -19,12 +19,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  push-noop:
-    if: ${{ github.event_name == 'push' }}
+  workflow-guard:
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm that pushes never provision the database
-        run: echo "No database action on push. Use the manually confirmed workflow_dispatch event."
+      - name: Confirm database operations require the separate manual job
+        run: echo "This guard job never connects to Neon. Provisioning requires the separately confirmed workflow_dispatch job."
 
   provision:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_target == 'MUKONO-DEMO-BRANCH' }}
