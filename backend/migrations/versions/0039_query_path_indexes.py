@@ -13,7 +13,7 @@ depends_on = None
 
 BTREE_INDEXES = (
     ("users", "ix_users_created_history", ("created_at", "id")),
-    ("users", "ix_users_role_active_name", ("role", "is_active", "full_name")),
+    ("users", "ix_users_role_active_name", ("role", "is_active", "full_name", "id")),
     ("properties", "ix_properties_name_history", ("name", "id")),
     ("rooms", "ix_rooms_number_history", ("number", "id")),
     ("tenants", "ix_tenants_name_history", ("full_name", "id")),
