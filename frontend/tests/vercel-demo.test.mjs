@@ -15,7 +15,7 @@ test('public synthetic credentials panel is explicit opt-in and beside sign in',
   assert.ok(app.includes('.map(account =>'));
   assert.ok(app.includes('Find a demo account'));
   assert.ok(app.includes("email: 'owner@demo.mukono.kats.invalid'"));
-  assert.ok(app.includes("email: 'tenant100@demo.mukono.kats.invalid'")) || assert.ok(app.includes("'tenant' + String(number).padStart(3, '0')"));
+  assert.ok(app.includes("email: 'tenant' + String(number).padStart(3, '0') + '@demo.mukono.kats.invalid'"));
   assert.ok(app.includes('setEmail(account.email)'));
   assert.ok(app.includes('setPassword(import.meta.env.VITE_KATS_DEMO_PASSWORD)'));
   assert.ok(app.includes('owner@demo.mukono.kats.invalid'));
