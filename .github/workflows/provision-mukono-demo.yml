@@ -23,7 +23,6 @@ jobs:
     environment: mukono-demo
     env:
       APP_ENV: staging
-      GITHUB_ACTIONS: "true"
       KATS_MUKONO_NEON_SETUP: "1"
       KATS_MUKONO_DEMO_SEED: "1"
       KATS_MUKONO_NEON_PROJECT_ID: little-mountain-04838983
