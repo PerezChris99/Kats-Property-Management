@@ -51,11 +51,13 @@ medians of UGX 500,000 for two-bedroom and UGX 600,000 for three-bedroom
 apartments. Local rents vary by building, furnishing, condition and exact
 location.
 
-## Current branch warning — 7 December 2026
+## Verified migration rebuild — 7 December 2026
 
-**Do not execute the seed commands below against the current `mukono-demo` schema yet.** The live branch has 59 tables and reports Alembic `0039_query_path_indexes`, but that revision was manually inserted; the actual Alembic migration runner has not executed. Since Alembic sees the stamped head, `flask db upgrade` may do nothing. Migration provenance must be repaired first on a clean isolated database/branch. The current Neon administration connector is pinned to the `owner` role, while this version of the seed script validates a `katsproperty_owner` login; that identity mismatch must also be reconciled before running it.
+The original manually stamped database was preserved as `mukono-demo-manual-stamp-archive` (`br-fancy-field-bcowfi2x`). The canonical `mukono-demo` is now a clean child of Neon `main`, branch ID `br-aged-art-bc5duvy4`, with direct endpoint `ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech` and pooled endpoint `ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech`.
 
-A restricted `kats_runtime` login was created on `mukono-demo` on 7 December with `NOBYPASSRLS` and no elevated role/database privileges. It has CRUD grants for all 59 existing tables and default grants for tables created by the current `owner` role. This does **not** prove password authentication or Flask connectivity; its password has not been installed in a hosting environment. Do not interpret this as permission to skip the real login test.
+The repository's actual Flask-Migrate/Alembic runner executed the complete chain from `0001_initial` through `0039_query_path_indexes` against that empty branch using the database owner login and `sslmode=verify-full`. The runner then reported `0039_query_path_indexes (head)`. Independent checks confirmed 59 public tables, 225 indexes, 25 non-internal triggers, 7 application functions, 11 forced-RLS tables and 12 policies. Route permission seeding created 136 route grants. The synthetic Mukono dataset has not yet been seeded; no tenant or financial records are present.
+
+The official setup script now supports a deliberate direct operator run using `KATS_MUKONO_OPERATOR_RUN=1`, while retaining the protected GitHub Actions route. It remains pinned to the exact project, branch ID, database, direct owner endpoint, pooled runtime endpoint, verified TLS and disabled live financial providers.
 
 ## Run once on the isolated branch
 
@@ -71,7 +73,7 @@ A restricted `kats_runtime` login was created on `mukono-demo` on 7 December wit
 export APP_ENV=staging
 export KATS_MUKONO_DEMO_SEED=1
 export KATS_MUKONO_NEON_PROJECT_ID=little-mountain-04838983
-export KATS_MUKONO_NEON_BRANCH_ID=br-fancy-field-bcowfi2x
+export KATS_MUKONO_NEON_BRANCH_ID=br-aged-art-bc5duvy4
 export KATS_MUKONO_DEMO_PASSWORD='Mukono-Synthetic-Demo-2026!'
 export DATABASE_URL='postgresql+psycopg://OWNER:SECRET@APPROVED_NEON_HOST/katsproperty?sslmode=verify-full'
 export MTN_MOMO_ENABLED=false
