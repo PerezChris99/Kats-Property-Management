@@ -1788,7 +1788,7 @@ def tenant_rooms(user):
 @roles("OWNER","MANAGER","SUPER_ADMIN")
 def caretaker_roster(user):
     rows=db.session.query(User).filter_by(role="CARETAKER",is_active=True).order_by(
-        User.full_name).limit(500).all()
+        User.full_name, User.id).limit(500).all()
     return jsonify(items=[serialize(u,"id","full_name","role") for u in rows],total=len(rows))
 
 @api.get("/tenants/accounts")
