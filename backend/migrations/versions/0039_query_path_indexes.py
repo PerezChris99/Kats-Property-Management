@@ -34,6 +34,8 @@ TRIGRAM_INDEXES = (
     ("tenants", "email", "ix_tenants_email_trgm"),
     ("invoices", "invoice_number", "ix_invoices_number_trgm"),
     ("payments", "reference", "ix_payments_reference_trgm"),
+    ("payments", "method", "ix_payments_method_trgm"),
+    ("payments", "status", "ix_payments_status_trgm"),
     ("maintenance_requests", "title", "ix_maintenance_title_trgm"),
     ("maintenance_requests", "description", "ix_maintenance_description_trgm"),
     ("expenses", "category", "ix_expenses_category_trgm"),
