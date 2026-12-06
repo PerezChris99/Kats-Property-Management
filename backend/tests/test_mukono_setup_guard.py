@@ -31,6 +31,11 @@ def valid_environment():
             "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech/"
             "katsproperty?sslmode=verify-full"
         ),
+        "KATS_MUKONO_RUNTIME_DATABASE_URL": (
+            "postgresql+psycopg://kats_runtime:local-only@"
+            "ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech/"
+            "katsproperty?sslmode=verify-full"
+        ),
         "MTN_MOMO_ENABLED": "false",
         "AIRTEL_MONEY_ENABLED": "false",
         "EFRIS_ENABLED": "false",
@@ -116,3 +121,41 @@ def test_provisioner_refuses_local_runs_and_non_perez_refs():
         assert "perez branch" in str(error)
     else:
         raise AssertionError("non-perez provisioning branch was accepted")
+
+
+
+def test_refuses_wrong_runtime_database_url():
+    env = valid_environment()
+    env["KATS_MUKONO_RUNTIME_DATABASE_URL"] = env["KATS_MUKONO_RUNTIME_DATABASE_URL"].replace(
+        "kats_runtime", "katsproperty_owner"
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_RUNTIME_DATABASE_URL" in str(error)
+    else:
+        raise AssertionError("migration owner was accepted as application runtime")
+
+
+def test_refuses_non_pooled_or_unverified_runtime_endpoint():
+    env = valid_environment()
+    env["KATS_MUKONO_RUNTIME_DATABASE_URL"] = env["KATS_MUKONO_RUNTIME_DATABASE_URL"].replace(
+        "-pooler", ""
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_RUNTIME_DATABASE_URL" in str(error)
+    else:
+        raise AssertionError("direct owner endpoint accepted as runtime")
+
+    env = valid_environment()
+    env["KATS_MUKONO_RUNTIME_DATABASE_URL"] = env["KATS_MUKONO_RUNTIME_DATABASE_URL"].replace(
+        "sslmode=verify-full", "sslmode=require"
+    )
+    try:
+        MODULE.validate_environment(env)
+    except RuntimeError as error:
+        assert "KATS_MUKONO_RUNTIME_DATABASE_URL" in str(error)
+    else:
+        raise AssertionError("unverified runtime TLS was accepted")
