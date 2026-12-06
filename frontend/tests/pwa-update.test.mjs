@@ -65,7 +65,7 @@ test('Vercel serves the SPA shell on deep-link reloads without rewriting API or 
     route.has?.some(condition =>
       condition.type === 'header' &&
       condition.key.toLowerCase() === 'accept' &&
-      /text\\/html/.test(condition.value || '')
+      (condition.value || '').includes('text/html')
     )
   );
   assert.notEqual(htmlNavigationIndex, -1, 'HTML document requests need a project-level SPA fallback');
