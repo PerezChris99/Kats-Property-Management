@@ -1121,7 +1121,7 @@ def caretaker_dashboard(user):
 def caretaker_rooms(user):
     query = db.session.query(Room).join(
         CaretakerAssignment, CaretakerAssignment.room_id == Room.id
-    ).filter(CaretakerAssignment.caretaker_user_id == user.id).order_by(Room.number)
+    ).filter(CaretakerAssignment.caretaker_user_id == user.id).order_by(Room.number, Room.id)
     results = list_page(Room, query)
     return jsonify(items=[serialize(r, "id", "property_id", "number", "status")
                           for r in results.items], total=results.total)
@@ -1780,7 +1780,7 @@ def tenant_rooms(user):
         return jsonify(items=[],total=0)
     leases=db.session.query(Lease).filter_by(tenant_id=linked,status="ACTIVE").all()
     ids=[lease.room_id for lease in leases]
-    rooms=db.session.query(Room).filter(Room.id.in_(ids)).all()
+    rooms=db.session.query(Room).filter(Room.id.in_(ids)).order_by(Room.number, Room.id).all()
     return jsonify(items=[serialize(r,"id","number","property_id","status") for r in rooms],
                    total=len(rooms))
 
@@ -1796,5 +1796,5 @@ def caretaker_roster(user):
 def available_tenant_accounts(user):
     linked=db.session.query(Tenant.user_id).filter(Tenant.user_id.isnot(None))
     rows=db.session.query(User).filter(User.role=="TENANT",User.is_active.is_(True),
-                                    ~User.id.in_(linked)).order_by(User.full_name).limit(500).all()
+                                    ~User.id.in_(linked)).order_by(User.full_name, User.id).limit(500).all()
     return jsonify(items=[serialize(u,"id","full_name","email") for u in rows],total=len(rows))
