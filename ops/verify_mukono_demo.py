@@ -22,7 +22,7 @@ from app.models import (  # noqa: E402
 )
 from app.finance.gl_models import GLAccount, GLEvent, GLLine  # noqa: E402
 from app.journal_models import JournalEvent  # noqa: E402
-from ops_seed_mukono_import import validate_target_environment  # noqa: E402
+from seed_mukono_demo import validate_target_environment  # noqa: E402
 
 
 def require(condition, message):
