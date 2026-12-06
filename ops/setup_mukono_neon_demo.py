@@ -69,6 +69,8 @@ def validate_runtime_database_url(raw_url):
 
 def configure_runtime_role(app):
     """Create/narrow the app role, grant schema access and test its actual login."""
+    from app.extensions import db
+
     runtime_url = os.environ["KATS_MUKONO_RUNTIME_DATABASE_URL"]
     parsed = validate_runtime_database_url(runtime_url)
     role_name = "kats_runtime"
