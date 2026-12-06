@@ -157,9 +157,14 @@ def main():
         db.session.remove()
 
     print("[PASS] Neon Mukono demo schema is at the current Alembic head.")
-    print("[PASS] Seeded 5 staff and 100 tenant demo accounts.")
-    print("[PASS] Seeded 10 properties, 120 rooms, 100 leases and 200 invoices.")
-    print("[PASS] The local .local/mukono-demo-credentials.txt login sheet was written by the seeder.")
+    print("[PASS] Mukono demo data verified: 5 staff + 100 tenants, 10 properties, "
+          "120 rooms, 100 leases and 200 invoices.")
+    credential_sheet = ROOT / ".local" / "mukono-demo-credentials.txt"
+    if credential_sheet.is_file():
+        print("[PASS] Local demo login sheet exists: .local/mukono-demo-credentials.txt")
+    else:
+        print("[NOTICE] Existing seed was not reset; no local login sheet was found. "
+              "Use the account recovery process rather than resetting demo passwords.")
     print("[NOTICE] These are public synthetic credentials, not real business logins.")
 
 
