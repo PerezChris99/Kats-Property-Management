@@ -28,12 +28,12 @@ def valid_environment():
         "KATS_MUKONO_DEMO_PASSWORD": "Mukono-Synthetic-Demo-2026!",
         "DATABASE_URL": (
             "postgresql+psycopg://katsproperty_owner:local-only@"
-            "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech/"
+            "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech/"
             "katsproperty?sslmode=verify-full"
         ),
         "KATS_MUKONO_RUNTIME_DATABASE_URL": (
             "postgresql+psycopg://kats_runtime:local-only@"
-            "ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech/"
+            "ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech/"
             "katsproperty?sslmode=verify-full"
         ),
         "MTN_MOMO_ENABLED": "false",
@@ -44,7 +44,7 @@ def valid_environment():
 
 def test_exact_mukono_child_branch_and_explicit_setup_switch_are_required():
     parsed = MODULE.validate_environment(valid_environment())
-    assert parsed.hostname == "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech"
+    assert parsed.hostname == "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech"
     assert parsed.path == "/katsproperty"
 
 
@@ -71,7 +71,7 @@ def test_refuses_missing_setup_switch_or_non_inline_task_mode():
 def test_refuses_pooled_database_url_for_migrations():
     env = valid_environment()
     env["DATABASE_URL"] = env["DATABASE_URL"].replace(
-        "ep-shy-violet-bc0wjfcy.", "ep-shy-violet-bc0wjfcy-pooler."
+        "ep-lucky-wildflower-bc3vozmv.", "ep-lucky-wildflower-bc3vozmv-pooler."
     )
     try:
         MODULE.validate_environment(env)
@@ -103,15 +103,23 @@ def test_refuses_wrong_branch_and_any_enabled_financial_provider():
 
 
 
-def test_provisioner_refuses_local_runs_and_non_perez_refs():
+def test_provisioner_requires_explicit_operator_opt_in_and_non_perez_refs():
     env = valid_environment()
     env["GITHUB_ACTIONS"] = "false"
+    env.pop("KATS_MUKONO_OPERATOR_RUN", None)
     try:
         MODULE.validate_environment(env)
     except RuntimeError as error:
-        assert "protected GitHub Actions" in str(error)
+        assert "KATS_MUKONO_OPERATOR_RUN=1" in str(error)
     else:
-        raise AssertionError("local operator execution was accepted")
+        raise AssertionError("unapproved local execution was accepted")
+
+    env = valid_environment()
+    env["GITHUB_ACTIONS"] = "false"
+    env.pop("GITHUB_REPOSITORY", None)
+    env.pop("GITHUB_REF", None)
+    env["KATS_MUKONO_OPERATOR_RUN"] = "1"
+    MODULE.validate_environment(env)
 
     env = valid_environment()
     env["GITHUB_REF"] = "refs/heads/main"
