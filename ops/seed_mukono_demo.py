@@ -32,11 +32,11 @@ from app.models import (  # noqa: E402
 from app.document_rls import trusted_worker_scope  # noqa: E402
 
 PROJECT_ID = "little-mountain-04838983"
-BRANCH_ID = "br-fancy-field-bcowfi2x"
+BRANCH_ID = "br-aged-art-bc5duvy4"
 DATABASE_NAME = "katsproperty"
 DATABASE_HOSTS = {
-    "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech",
-    "ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech",
+    "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech",
+    "ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech",
 }
 EMAIL_DOMAIN = "demo.mukono.kats.invalid"
 STAFF = (
