@@ -22,12 +22,18 @@ sys.path.insert(0, str(ROOT / "ops"))
 def validate_environment(environ=None):
     """Require a separate setup opt-in and the seed script's exact target."""
     env = os.environ if environ is None else environ
-    if env.get("GITHUB_ACTIONS") != "true":
-        raise RuntimeError("Mukono provisioning must run in the protected GitHub Actions environment")
-    if env.get("GITHUB_REPOSITORY") != "PerezChris99/Kats-Property-Management":
-        raise RuntimeError("Mukono provisioning must run from the official KATS repository")
-    if env.get("GITHUB_REF") != "refs/heads/perez":
-        raise RuntimeError("Mukono preview provisioning must run from the perez branch")
+    github_actions = env.get("GITHUB_ACTIONS") == "true"
+    operator_run = env.get("KATS_MUKONO_OPERATOR_RUN") == "1"
+    if not github_actions and not operator_run:
+        raise RuntimeError(
+            "Set KATS_MUKONO_OPERATOR_RUN=1 for an explicitly authorized direct run, "
+            "or use the protected Mukono GitHub Environment"
+        )
+    if github_actions:
+        if env.get("GITHUB_REPOSITORY") != "PerezChris99/Kats-Property-Management":
+            raise RuntimeError("Mukono provisioning must run from the official KATS repository")
+        if env.get("GITHUB_REF") != "refs/heads/perez":
+            raise RuntimeError("Mukono preview provisioning must run from the perez branch")
     if env.get("KATS_MUKONO_NEON_SETUP") != "1":
         raise RuntimeError("KATS_MUKONO_NEON_SETUP=1 is required")
     if env.get("KATS_TASK_MODE") != "inline":
@@ -39,7 +45,7 @@ def validate_environment(environ=None):
 
     from seed_mukono_demo import validate_target_environment
     parsed = validate_target_environment(env)
-    if parsed.hostname != "ep-shy-violet-bc0wjfcy.c-16.us-east-1.aws.neon.tech":
+    if parsed.hostname != "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech":
         raise RuntimeError("A direct connection to the approved Mukono branch is required")
     if parsed.hostname and "-pooler." in parsed.hostname:
         raise RuntimeError("Pooled connections are not permitted for Alembic migrations")
@@ -54,7 +60,7 @@ def validate_runtime_database_url(raw_url):
     ssl_mode = parse_qs(parsed.query).get("sslmode", [""])[0]
     if (
         parsed.scheme not in ("postgresql", "postgresql+psycopg")
-        or parsed.hostname != "ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech"
+        or parsed.hostname != "ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech"
         or parsed.username != "kats_runtime"
         or parsed.path != "/katsproperty"
         or not parsed.password
