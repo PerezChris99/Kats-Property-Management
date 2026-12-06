@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { RouteFailure } from './RouteFailure';
@@ -11,6 +11,14 @@ import './workspace.css';
 import './dashboard-polish.css';
 import './site/public-elevated.css';
 import './update-notice.css';
+
+function BootProgressDismissal() {
+  useLayoutEffect(() => {
+    document.getElementById('kats-boot-progress')?.remove();
+  }, []);
+  return null;
+}
+
 const element = document.getElementById('root');
 if (!element)
     throw new Error('Missing root');
@@ -19,6 +27,7 @@ const router = createBrowserRouter([{
 }]);
 createRoot(element).render(<React.StrictMode>
     <QueryClientProvider client={new QueryClient()}>
+      <BootProgressDismissal />
       <RouterProvider router={router} />
     </QueryClientProvider>
   </React.StrictMode>);
