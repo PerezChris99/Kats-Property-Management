@@ -121,13 +121,14 @@ local file `.local/mukono-demo-credentials.txt` with owner-only permissions.
 
 ### Protected operator setup
 
-1. Copy `ops/mukono-neon.env.sample` to a private environment file or secret
-   manager. Replace the database password with the actual owner credential
-   from the Neon Console. Keep the direct host: **do not use the `-pooler`
-   hostname for migrations**. Do not store the completed file in Git.
+1. Copy `ops/mukono-neon.env.sample` to `ops/mukono-neon.env`. This exact
+   private file is Git-ignored. Replace the database password with the actual
+   owner credential from the Neon Console. Keep the direct host: **do not use
+   the `-pooler` hostname for migrations**. The runner reads this file without
+   echoing values; existing shell variables take precedence.
 2. Install the repository's Python dependencies in a protected operator
    environment: `python -m pip install -r backend/requirements.txt`.
-3. Load those values into the shell without echoing them, then run exactly:
+3. Run exactly:
 
    ```bash
    python ops/setup_mukono_neon_demo.py
