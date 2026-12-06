@@ -66,6 +66,7 @@ export APP_ENV=staging
 export KATS_MUKONO_DEMO_SEED=1
 export KATS_MUKONO_NEON_PROJECT_ID=little-mountain-04838983
 export KATS_MUKONO_NEON_BRANCH_ID=br-fancy-field-bcowfi2x
+export KATS_MUKONO_DEMO_PASSWORD='Mukono-Synthetic-Demo-2026!'
 export DATABASE_URL='postgresql+psycopg://OWNER:SECRET@APPROVED_NEON_HOST/katsproperty?sslmode=verify-full'
 export MTN_MOMO_ENABLED=false
 export AIRTEL_MONEY_ENABLED=false
@@ -132,8 +133,8 @@ non-commercial only. Once the account is on an appropriate plan:
   branch. Never run the web app with the database owner. The runtime account
   must not be superuser, must not have BYPASSRLS, and must not own the tables.
 - Set Vercel's frontend build variables `VITE_KATS_PUBLIC_DEMO=true` and
-  `VITE_KATS_DEMO_PASSWORD` to exactly the same demo password used by
-  `KATS_MUKONO_DEMO_PASSWORD` during seed. It is intentionally public,
+  `VITE_KATS_DEMO_PASSWORD=Mukono-Synthetic-Demo-2026!` to exactly the same
+  public demo password used by `KATS_MUKONO_DEMO_PASSWORD` during seed. It is intentionally public,
   only for the .invalid synthetic dataset.
 - For Vercel runtime use a Neon pooler URL when enabled, with
   \`DB_POOL_SIZE=1\`, \`DB_MAX_OVERFLOW=0\`, and a constrained connection budget.

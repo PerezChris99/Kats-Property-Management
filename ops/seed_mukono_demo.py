@@ -11,7 +11,6 @@ import os
 import stat
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from secrets import token_urlsafe
 from sys import path as sys_path
 from urllib.parse import parse_qs, urlparse
 
@@ -173,7 +172,7 @@ def existing_seed_state():
             )
         return False
 
-    expected_emails = {f"{role.lower()}@{EMAIL_DOMAIN}" for role, _, _ in STAFF}
+    expected_emails = {f"{local_part}@{EMAIL_DOMAIN}" for _role, _name, local_part in STAFF}
     expected_emails.update(email_for_tenant(i) for i in range(1, OCCUPIED_TENANTS + 1))
     users = db.session.query(User).all()
     actual_emails = {user.email for user in users}
