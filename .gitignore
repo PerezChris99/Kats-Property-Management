@@ -17,6 +17,3 @@ uploads/
 
 # Native Windows development state/Celery schedule
 .local/
-
-# Protected one-time Neon migration credentials
-/ops/mukono-neon.env
