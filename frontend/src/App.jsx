@@ -109,11 +109,22 @@ const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true' &&
   import.meta.env.VITE_KATS_DEMO_PASSWORD.length >= 12 &&
   !import.meta.env.VITE_KATS_DEMO_PASSWORD.startsWith('REPLACE');
 const PUBLIC_DEMO_ACCOUNTS = [
-  { email: 'landlord@demo.kats.invalid', name: 'Landlord' },
-  ...Array.from({ length: 30 }, (_, i) => ({
-    email: 'tenant' + String(i + 1).padStart(2, '0') + '@demo.kats.invalid',
-    name: 'Tenant ' + String(i + 1).padStart(2, '0')
-  }))
+  { email: 'owner@demo.mukono.kats.invalid', name: 'Demo Landlord — Grace Namatovu', role: 'OWNER' },
+  { email: 'superadmin@demo.mukono.kats.invalid', name: 'Demo Super Admin — Peter Waiswa', role: 'SUPER_ADMIN' },
+  { email: 'manager@demo.mukono.kats.invalid', name: 'Demo Property Manager — Brian Ssemakula', role: 'MANAGER' },
+  { email: 'accountant@demo.mukono.kats.invalid', name: 'Demo Accountant — Esther Nakato', role: 'ACCOUNTANT' },
+  { email: 'caretaker@demo.mukono.kats.invalid', name: 'Demo Caretaker — Isaac Mugisha', role: 'CARETAKER' },
+  ...Array.from({ length: 100 }, (_, i) => {
+    const number = i + 1;
+    const givenNames = ['Sarah', 'Brian', 'Esther', 'Isaac', 'Ruth', 'Daniel', 'Mariam', 'Paul', 'Grace', 'Peter'];
+    const familyNames = ['Namusoke', 'Ssemakula', 'Nakato', 'Mugisha', 'Nanyonjo', 'Kato', 'Nankya', 'Ssewankambo', 'Achieng', 'Waiswa'];
+    const fullName = givenNames[Math.floor(i / 10)] + ' ' + familyNames[i % 10];
+    return {
+      email: 'tenant' + String(number).padStart(3, '0') + '@demo.mukono.kats.invalid',
+      name: 'Demo Tenant ' + String(number).padStart(3, '0') + ' — ' + fullName,
+      role: 'TENANT'
+    };
+  })
 ];
 
 function Login({ onSuccess }) {
@@ -251,18 +262,25 @@ function Login({ onSuccess }) {
       {PUBLIC_DEMO_ENABLED && <aside className="pm-public-demo-pane" aria-label="Demo Accounts — for testing only">
         <details className="pm-public-demo-disclosure" open={demoExpanded}
           onToggle={event => setDemoExpanded(event.currentTarget.open)}>
-          <summary>Demo accounts for testing · 31 users</summary>
-        <span className="pm-public-demo-label">PUBLIC DEMONSTRATION · SYNTHETIC RECORDS</span>
-        <h2>Demo Accounts</h2>
-        <p className="pm-demo-context">For testing only. Select an account to fill the form, then sign in. All records are fictional.</p>
-        <div className="pm-demo-shared-password"><span>Shared demonstration password</span><code>{import.meta.env.VITE_KATS_DEMO_PASSWORD}</code></div>
-        <div className="pm-public-demo-scroll">
-          {PUBLIC_DEMO_ACCOUNTS.map(account => <button key={account.email} type="button" className="pm-public-demo-choice"
+          <summary>Demo logins · {PUBLIC_DEMO_ACCOUNTS.length} synthetic accounts</summary>
+        <span className="pm-public-demo-label">MUKONO DISTRICT DEMO · SYNTHETIC RECORDS</span>
+        <h2>Choose a workspace</h2>
+        <p className="pm-demo-context">Choose any staff or tenant identity. The shared test password fills automatically; sign-in still goes through the normal secure login endpoint.</p>
+        <div className="pm-demo-shared-password"><span>Public demo password</span><code>{import.meta.env.VITE_KATS_DEMO_PASSWORD}</code></div>
+        <label className="pm-demo-search-label" htmlFor="pm-public-demo-search">Find a demo account</label>
+        <input id="pm-public-demo-search" className="pm-demo-search" type="search" value={demoSearch}
+          onChange={event => setDemoSearch(event.target.value)} placeholder="Search by name, email or role…" autoComplete="off"/>
+        <div className="pm-public-demo-scroll" role="group" aria-label="Mukono demo sign-in accounts">
+          {PUBLIC_DEMO_ACCOUNTS.filter(account =>
+            (account.name + ' ' + account.email + ' ' + account.role)
+              .toLowerCase().includes(demoSearch.trim().toLowerCase())
+          ).map(account => <button key={account.email} type="button" className="pm-public-demo-choice"
             onClick={() => { setEmail(account.email); setPassword(import.meta.env.VITE_KATS_DEMO_PASSWORD); setMfaCode(''); setError(''); }}>
-            <span><strong>{account.name}</strong><small>{account.email}</small></span><span className="pm-demo-action">Use account <ArrowRight size={13} aria-hidden="true"/></span>
+            <span><strong>{account.name}</strong><small>{account.email}</small></span>
+            <span className="pm-demo-choice-meta"><b>{account.role}</b><span className="pm-demo-action">Use account <ArrowRight size={13} aria-hidden="true"/></span></span>
           </button>)}
         </div>
-        <p className="pm-demo-disclaimer">Credentials are intentionally public. Never use these accounts for real tenancies, customers or payments.</p>
+        <p className="pm-demo-disclaimer">These credentials are intentionally public and are for synthetic demo records only. All changes affect the shared demonstration dataset, never real Kats Properties tenants or payments.</p>
         </details>
       </aside>}</div></main>;
 }
@@ -828,6 +846,12 @@ export default function App() {
     // Only Flask's JSON response plus request ID confirms API ↔ DB availability.
     const [systemReady, setSystemReady] = useState(null);
     useEffect(() => {
+        // Public pages do not need a database readiness probe. Keep the API
+        // warm only once a verified user opens the private workspace.
+        if (!user) {
+            setSystemReady(null);
+            return undefined;
+        }
         let active = true;
         const check = async () => {
             try {
@@ -841,8 +865,6 @@ export default function App() {
         };
         void check();
         const wake = () => { if (!document.hidden && navigator.onLine) void check(); };
-        // Probe less often under load, but refresh immediately on network
-        // recovery or when the operator returns to the active workspace.
         const id = window.setInterval(wake, 90000);
         window.addEventListener('online', wake);
         document.addEventListener('visibilitychange', wake);
@@ -852,10 +874,24 @@ export default function App() {
             window.removeEventListener('online', wake);
             document.removeEventListener('visibilitychange', wake);
         };
-    }, []);
+    }, [user?.id]);
 
     const navigate = useNavigate();
-    useEffect(() => { api('auth/me').then(p => setUser(p.user)).catch(() => { }).finally(() => setReady(true)); }, []);
+    const location = useLocation();
+    useEffect(() => {
+        document.getElementById('kats-boot-shell')?.remove();
+    }, []);
+    useEffect(() => {
+        let active = true;
+        api('auth/me').then(payload => {
+            if (active) setUser(payload.user);
+        }).catch(() => {
+            // Public pages remain usable when the API or database is cold.
+        }).finally(() => {
+            if (active) setReady(true);
+        });
+        return () => { active = false; };
+    }, []);
     useEffect(() => {
         const expired = () => setUser(null);
         window.addEventListener('kats:session-expired', expired);
@@ -863,9 +899,23 @@ export default function App() {
     }, []);
     useEffect(() => { const update = () => setOnline(navigator.onLine); window.addEventListener('online', update); window.addEventListener('offline', update); return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); }; }, []);
     function logout() { api('auth/logout', { method: 'POST' }).catch(() => { }).finally(() => { setUser(null); navigate('/'); }); }
-    if (!ready)
-        return <div className="loading">Loading Kats…</div>;
-    return <><AppUpdateNotice/><PwaInstallNotice/>{!online && <div className="offline" role="status">Offline. Reconnect to view private records.</div>}<Suspense fallback={<div className="loading" role="status">Opening page…</div>}><Routes>
+    const protectedRoots = new Set([
+      'dashboard','properties','buildings','floors','rooms','room-placement','portfolio-editor',
+      'tenants','leases','proration','invoices','payments','utilities','maintenance',
+      'maintenance-aging','assets','expenses','expense-approvals','reports','trends','arrears',
+      'finance-health','journal-control','general-ledger','bank-reconciliation','search','statements',
+      'receipts','users','invitations','permissions','assignments','notifications','inspections',
+      'renewals','deposits','work-orders','settings','mobile-money','efris','documents','legal',
+      'audit','inquiries','privacy-requests','disputes','preventive-maintenance','security','more'
+    ]);
+    const firstSegment = location.pathname.split('/').filter(Boolean)[0] || '';
+    const protectedPath = protectedRoots.has(firstSegment) ||
+      ['tenant','caretaker','admin'].includes(firstSegment);
+    const overlays = <><AppUpdateNotice/><PwaInstallNotice/>{!online && <div className="offline" role="status">Offline. Reconnect to view private records.</div>}</>;
+    if (!ready && protectedPath) {
+        return <>{overlays}<div className="loading" role="status">Checking your secure session…</div></>;
+    }
+    return <>{overlays}<Suspense fallback={<div className="loading" role="status">Opening page…</div>}><Routes>
     <Route element={<PublicShell user={user} logout={logout}/>}>
       <Route path="/" element={<LandingPage user={user}/>}/>
       <Route path="/features" element={<Navigate to="/#capabilities" replace/>}/>

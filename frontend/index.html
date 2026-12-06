@@ -4,8 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0B1B3D">
-  <meta name="description" content="KATS brings property management, tenancy records, rent and maintenance together in one accountable workspace.">
+  <meta name="description" content="KATS brings property management, tenancy records, rent and maintenance together in one accountable workspace for Kats Properties in Uganda.">
   <meta name="color-scheme" content="light">
+  <link rel="canonical" href="https://katspropertymanageent.vercel.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="KATS Property Management">
+  <meta property="og:title" content="KATS Property Management">
+  <meta property="og:description" content="One accountable workspace for Kats Properties — property records, rent, tenants and maintenance in Uganda.">
+  <meta property="og:url" content="https://katspropertymanageent.vercel.app/">
+  <meta property="og:image" content="https://katspropertymanageent.vercel.app/social-preview.webp">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="KATS Property Management">
+  <meta name="twitter:description" content="One accountable workspace for Kats Properties in Uganda.">
+  <meta name="twitter:image" content="https://katspropertymanageent.vercel.app/social-preview.webp">
   <meta name="copyright" content="Copyright © 2026 Kats Properties. All rights reserved.">
   <meta name="author" content="Kats Properties">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -18,10 +32,39 @@
   <!-- Editorial display + technical UI fonts. Both are open-licensed and swapped. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400..700&display=swap">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400..700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400..700&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400..700&display=swap"></noscript>
   <title>KATS · Property management workspace</title>
+  <style>
+    :root{color-scheme:light;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f5f5f7;color:#0b1b3d}
+    *{box-sizing:border-box}body{margin:0}
+    #kats-boot-shell{position:fixed;inset:0;z-index:9999;min-height:100svh;background:linear-gradient(135deg,#0b1b3d 0%,#102d50 58%,#f5f5f7 58%);color:#fff;padding:0 7vw;display:flex;align-items:center}
+    #kats-boot-shell-inner{width:min(100%,1080px);margin:auto;padding:48px 0}
+    #kats-boot-brand{display:flex;align-items:center;gap:13px;color:#fff;font-size:14px;font-weight:700;letter-spacing:.16em}
+    #kats-boot-brand img{width:42px;height:42px}
+    #kats-boot-copy{max-width:720px;margin-top:clamp(64px,12vh,130px)}
+    #kats-boot-copy small{color:#f7d65b;font-size:11px;letter-spacing:.18em;font-weight:700}
+    #kats-boot-copy h1{max-width:720px;margin:18px 0 20px;font-size:clamp(38px,6vw,72px);line-height:1.03;letter-spacing:-.055em}
+    #kats-boot-copy p{max-width:620px;color:#dce8f2;font-size:clamp(16px,2vw,20px);line-height:1.65}
+    #kats-boot-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
+    #kats-boot-actions a{padding:13px 19px;text-decoration:none;font-size:13px;font-weight:700;border:1px solid #f7d65b;color:#0b1b3d;background:#f7d65b}
+    #kats-boot-actions a+a{background:transparent;color:#fff}
+    @media(max-width:640px){#kats-boot-shell{padding:0 22px;background:linear-gradient(150deg,#0b1b3d 0%,#102d50 72%,#f5f5f7 72%)}#kats-boot-copy{margin-top:52px}#kats-boot-copy h1{font-size:42px}}
+  </style>
 </head>
 <body>
+  <div id="kats-boot-shell" aria-hidden="true">
+    <div id="kats-boot-shell-inner">
+      <div id="kats-boot-brand"><img src="/brand-mark.svg" width="42" height="42" alt=""> KATS PROPERTY MANAGEMENT</div>
+      <div id="kats-boot-copy">
+        <small>PROPERTY OPERATIONS · UGANDA</small>
+        <h1>One accountable workspace for Kats Properties.</h1>
+        <p>Property records, tenancies, rent and maintenance — organised in one place for the people who keep the portfolio running.</p>
+        <div id="kats-boot-actions"><a href="/login">Sign in securely</a><a href="/request-access">Request access</a></div>
+      </div>
+    </div>
+  </div>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

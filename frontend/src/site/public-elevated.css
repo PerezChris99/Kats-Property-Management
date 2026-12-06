@@ -440,3 +440,11 @@
 @media(prefers-reduced-motion:reduce) {
   .kats-pwa-install-notice * {scroll-behavior:auto!important;transition:none!important;animation:none!important;}
 }
+
+
+.pm-demo-search-label{display:block;margin:14px 0 6px;color:#dce8f2;font-size:11px;font-weight:700;letter-spacing:.06em}
+.pm-public-demo-choice .pm-demo-choice-meta{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.pm-public-demo-choice .pm-demo-choice-meta b{color:#b9d2e4;font-size:9px;letter-spacing:.07em}
+.pm-public-demo-choice .pm-demo-action{white-space:nowrap}
+.pm-public-demo-scroll .pm-public-demo-choice{align-items:center}
+@media(max-width:540px){.pm-public-demo-choice .pm-demo-choice-meta{gap:6px;align-items:flex-end;flex-direction:column}}
