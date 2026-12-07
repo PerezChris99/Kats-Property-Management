@@ -24,9 +24,17 @@ def vercel_deployment_origin():
     return "https://" + host
 
 
+# This stable client-review hostname was explicitly selected by the
+# operator. Keep it pinned even when Vercel's generated deployment hostname
+# changes; never broaden this to a wildcard or trust request-supplied origins.
+APPROVED_CLIENT_REVIEW_ORIGIN = "https://katspropertymanageent.vercel.app"
+
+
 def configured_origins():
-    """Explicit allowlist plus a validated current Vercel preview origin."""
+    """Explicit allowlist plus the approved review host and exact Vercel host."""
     origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
+    if os.getenv("APP_ENV") == "production" and APPROVED_CLIENT_REVIEW_ORIGIN not in origins:
+        origins.append(APPROVED_CLIENT_REVIEW_ORIGIN)
     deployment = vercel_deployment_origin()
     if deployment and deployment not in origins:
         origins.append(deployment)
