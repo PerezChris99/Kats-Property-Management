@@ -38,7 +38,8 @@ COPY deploy/render/supervisord.conf /etc/supervisor/conf.d/kats.conf
 COPY deploy/render/start-container.sh /usr/local/bin/kats-start
 
 RUN chmod 0755 /usr/local/bin/kats-start \
-    && mkdir -p /run/nginx /var/cache/nginx /var/log/supervisor \
+    && mkdir -p /var/log/supervisor \
+    && install -d -o nginx -g nginx /run/nginx /var/cache/nginx /var/lib/nginx /var/log/nginx \
     && chown -R katsapp:katsapp /app /srv/kats
 
 EXPOSE 10000
