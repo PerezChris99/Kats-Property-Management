@@ -21,12 +21,13 @@ concurrency:
 
 jobs:
   push-guard:
-    if: ${{ github.event_name == 'push' }}
+    # Always execute one harmless job so push validations cannot end as a
+    # zero-job workflow. The job receives no Neon secrets and never provisions.
     runs-on: ubuntu-latest
     steps:
       - name: Confirm database provisioning remains manual-only
         run: |
-          echo "::notice::Push validation only. No Neon credentials are loaded and no database operations are run."
+          echo "::notice::Non-provisioning validation only. No Neon credentials are loaded and no database operations are run."
 
   dispatch-guard:
     if: ${{ github.event_name == 'workflow_dispatch' }}
