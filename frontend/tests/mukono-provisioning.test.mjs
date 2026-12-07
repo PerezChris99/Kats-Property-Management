@@ -9,7 +9,7 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   const script = read('../ops/setup_mukono_neon_demo.py');
   const seed = read('../ops/seed_mukono_demo.py');
   assert.ok(workflow.includes('workflow_dispatch:'));
-  assert.equal(/^  push:/m.test(workflow), false);
+  assert.equal(/^\s{2}push:/m.test(workflow), false);
   assert.equal(workflow.includes('push-guard:'), false);
   assert.ok(workflow.includes('dispatch-guard:'));
   assert.ok(workflow.includes("github.event_name == 'workflow_dispatch'"));
