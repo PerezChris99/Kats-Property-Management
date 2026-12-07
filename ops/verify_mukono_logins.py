@@ -8,6 +8,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from sqlalchemy import text
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError, VerifyMismatchError
 
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND) not in sys.path:
@@ -78,7 +80,38 @@ def verify() -> dict:
                 visible = connection.execute(text(f'SELECT count(*) FROM "{table}"')).scalar_one()
                 require(visible == 0, f"unscoped runtime query exposed {visible} {table} row(s)")
 
-    report = {"verified": True, "login_roles": {}, "staff_data": {}, "tenant_isolation": {}}
+    # Check every seeded password hash, not just the representative accounts
+    # used for HTTP login. The public selector must never list an unusable login.
+    from app.models import User
+    password_hasher = PasswordHasher()
+    with app.app_context():
+        seeded_users = db.session.query(User).filter(
+            User.email.like("%@demo.mukono.kats.invalid")
+        ).all()
+        require(len(seeded_users) == 105, "the complete 105-account synthetic user set is missing")
+        expected_emails = {email for email, _role in STAFF}
+        expected_emails.update(
+            f"tenant{index:03d}@demo.mukono.kats.invalid"
+            for index in range(1, 101)
+        )
+        require({user.email for user in seeded_users} == expected_emails,
+                "seeded account email set does not match the 5 staff + 100 tenant selector")
+        for account in seeded_users:
+            require(account.is_active and not account.mfa_enabled,
+                    "a seeded public preview account is inactive or unexpectedly MFA-gated")
+            try:
+                valid_hash = password_hasher.verify(account.password_hash, PASSWORD)
+            except (VerifyMismatchError, VerificationError):
+                valid_hash = False
+            require(valid_hash, "shared public password does not match " + account.email)
+
+    report = {
+        "verified": True,
+        "credential_hashes_checked": 105,
+        "login_roles": {},
+        "staff_data": {},
+        "tenant_isolation": {},
+    }
     tenant_ids = []
 
     for email, expected_role in STAFF + TENANTS:
@@ -159,14 +192,14 @@ def verify() -> dict:
             }
 
         csrf = client.get_cookie("csrf_access_token", domain=parsed.hostname)
-        if csrf:
-            logout = client.post(
-                "/api/v1/auth/logout",
-                json={},
-                headers={"Origin": ORIGIN, "X-CSRF-TOKEN": csrf.value},
-                base_url=ORIGIN,
-            )
-            require(logout.status_code == 200, f"seed demo logout/CSRF flow failed for {email}")
+        require(csrf is not None, f"secure CSRF cookie missing for {email}")
+        logout = client.post(
+            "/api/v1/auth/logout",
+            json={},
+            headers={"Origin": ORIGIN, "X-CSRF-TOKEN": csrf.value},
+            base_url=ORIGIN,
+        )
+        require(logout.status_code == 200, f"seed demo logout/CSRF flow failed for {email}")
 
     require(len(tenant_ids) == 2 and tenant_ids[0] != tenant_ids[1],
             "tenant001 and tenant100 do not resolve to distinct tenant records")
