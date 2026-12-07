@@ -45,19 +45,13 @@ KATS is **one private property-management system belonging to Kats Properties**.
 
 ~~~mermaid
 flowchart TB
-    USERS["Owner · Staff · Tenants<br/>Desktop & mobile browsers"] --> EDGE["HTTPS edge<br/>Caddy or trusted Hostwares proxy"]
-    EDGE --> WEB["Nginx · React/Vite build<br/>Static UI / PWA"]
-    EDGE --> API["Gunicorn · Flask REST API<br/>Auth · RBAC · Business rules"]
-    WEB -. "Same-origin /api/v1" .-> API
-    API --> DB[("Private PostgreSQL<br/>business records · accounting · audit")]
-    API --> LIMITS[("PostgreSQL shared limit counters<br/>Redis-free demo")]
-    API -. "Optional external scheduler" .-> WORKER["Scheduled/queued jobs<br/>separate executor when enabled"]
-    WORKER --> DB
-    API -. "Configured, scanned storage only" .-> FILES["S3-compatible objects<br/>ClamAV"]
-    API -. "Approved integrations only" .-> EXTERNAL["MTN / Airtel · URA EFRIS<br/>SMTP and other providers"]
+    USERS["Owner · Staff · Tenants"] --> VERCEL["One Vercel deployment<br/>React/Vite + Flask API"]
+    VERCEL --> WEB["Web interface · PWA"]
+    WEB -. "Same-origin /api/v1" .-> API["Flask API<br/>Login · roles · property operations"]
+    API --> DB[("Neon PostgreSQL<br/>properties · tenants · rent · accounting")]
 ~~~
 
-The application is a **modular monolith**. Backend, workers, database and frontend are deployed as separate services, without introducing SaaS tenant provisioning or unnecessary microservices. API/database services are private; only the approved HTTPS ingress is public.
+The web app and API deploy together under one hostname. Neon stores the application data. There is no separate worker, Redis service or CI pipeline in this client-review setup.
 
 ### Collections and accounting controls
 
@@ -137,39 +131,24 @@ See the [Vercel deployment notes](docs/VERCEL_CLIENT_PREVIEW.md). The demo
 runs request-triggered work inline; recurring jobs and live payment/fiscal
 processing are outside this simple client-review deployment.
 
-## Client presentation cross-check and incoming notifications
+## Notifications
 
-See **[Client presentation readiness audit](docs/CLIENT_PRESENTATION_READINESS.md)**.
-The workspace now includes an account-scoped unread notification bell and
-opt-in, low-volume sound for newly arriving operational events. Admins,
-managers, accountants, caretakers and tenants receive only role-appropriate
-records; the browser never automatically plays old notifications on sign-in.
-Audio requires a click to enable and the app to remain open. OS-level
-background push and outbound email/SMS still need approved integrations.
+The workspace includes an account-scoped notification bell and optional
+low-volume sound for new events. Notifications are visible only to the
+authorized account. Sound is enabled by a user click and works while the app
+is open. Background push and outbound email/SMS are not part of this simple
+deployment.
 
-For the later **Redis-free Hostwares option**, deploy with
-`compose.hostwares.pg.yml` and the existing `katsdb://` PostgreSQL
-rate-limiter. Recurring work requires the protected `run-scheduled` commands
-to be configured with an external cron; no hidden Celery/Redis dependency is
-introduced in this alternative.
+## Current demo boundaries
 
-## Production and capacity
-
-The baseline can serve a small single-owner operation **subject to real deployment and acceptance testing**. Tens of users are the expected use case; **hundreds of registered users are a capacity objective, not a tested guarantee**. Concurrent traffic, payment volume, report queries and background jobs determine actual limits.
-
-Before launch or scaling:
-
-- Provision private managed PostgreSQL, restricted DB roles, HTTPS, isolated secrets and durable storage as needed. Use a PostgreSQL-backed shared rate limiter for Redis-free deployments; add Redis/Celery only if the eventual queued-production architecture requires it.
-- Verify backup **restoration**, rollback, migrations, MFA enrollment, role-level isolation and operational alerting in staging.
-- Load-test authenticated owner, staff and tenant flows and payment concurrency; measure p95/p99 latency, errors, DB pool pressure, queue depth and resource use before raising worker counts.
-- Complete provider sandbox/settlement acceptance, accountant reconciliation, legal/privacy review, real Android/iOS testing and owner signoff.
-
-Start with the existing single-business architecture. Scale API replicas and optional worker replicas and tune SQL/indices **from measured bottlenecks**, maintaining a single scheduler and shared rate limiter. No production capacity or availability SLA has been established.
-
+- The database contains fictional demo records. Do not enter real tenant or financial data.
+- MTN MoMo, Airtel Money and EFRIS remain disabled.
+- Recurring jobs do not run automatically on Vercel; they are outside this client-review deployment.
+- Email invitations require separate SMTP settings.
 ## Documentation
 
 - **[Vercel deployment](docs/VERCEL_CLIENT_PREVIEW.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Local development](docs/NATIVE_DEVELOPMENT.md)**
-- **[Optional local tests](tests/README.md)****
+- **[Optional local tests](tests/README.md)**
 
 ## Ownership & license
 
