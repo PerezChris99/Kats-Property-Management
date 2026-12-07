@@ -1,7 +1,8 @@
-"""Prepare, migrate and seed the isolated Mukono Neon preview from GitHub Actions.
+"""Prepare and verify the isolated Mukono Neon preview from an explicit operator run.
 
-This script deliberately refuses local execution and only accepts the protected
-mukono-demo GitHub Environment on the perez branch. Never call on app boot.
+The target project, child branch, TLS URLs, role flags and disabled payment
+providers are checked before any migration or seed operation. This is a
+one-time provisioning entrypoint; do not leave the owner URL in the app runtime.
 """
 from __future__ import annotations
 
@@ -426,9 +427,15 @@ def main():
     from seed_mukono_demo import seed
     seed()
 
-    # Create a least-privilege app login and verify that its pooled connection
-    # can authenticate before the preview environment is pointed at it.
+    # Validate the full dataset and accounting invariants before exposing it.
+    from verify_mukono_demo import verify as verify_demo
+    verify_demo()
+
+    # Create a least-privilege app login, prove pooled TLS/RLS, then exercise
+    # normal password sign-in and role-specific data access as kats_runtime.
     configure_runtime_role(app)
+    from verify_mukono_logins import verify as verify_login_flows
+    verify_login_flows()
 
     # Verify both Alembic and the complete dataset after the transaction commits.
     from app.models import Invoice, Lease, Property, Room, Tenant, User
