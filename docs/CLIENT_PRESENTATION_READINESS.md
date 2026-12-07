@@ -15,6 +15,12 @@
 - `flask seed-permissions` completed on the rebuilt branch and created 136 route permission grants (407 role-permission rows total). The verifier reports 105 users, 10 properties, 30 floors, 120 rooms, 100 tenants, 100 active leases, 200 invoices, 143 reconciled payments, 25 maintenance requests, 20 expenses and 10 inspections; double-entry GL totals balance. `kats_runtime` exists with restricted flags; its table grants and real pooled TLS login remain pending.
 - No GitHub Actions workflow was used for this direct migration run.
 
+## GitHub Actions release gates
+
+- `.github/workflows/verify.yml` runs the frontend, backend/PostgreSQL and Windows regression suites on pull requests to `main`; the Windows matrix is intentionally PR-only to control runner minutes.
+- `.github/workflows/provision-mukono-demo.yml` is an operator-only workflow with no push or pull-request trigger. Actual migration and demo seeding remain restricted to an explicitly confirmed `workflow_dispatch` in the protected `mukono-demo` environment against the dedicated Neon child branch.
+- A green build does not imply the restricted Neon runtime login or hosted preview is deployed; those remain separate acceptance gates.
+
 ## Cross-check summary
 
 | Area | Source and executable proof | What is still outside the code |
