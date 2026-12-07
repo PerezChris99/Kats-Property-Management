@@ -148,9 +148,6 @@ def configure_runtime_role(app):
             connection.exec_driver_sql(
                 "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kats_runtime"
             )
-            connection.exec_driver_sql(
-                "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO kats_runtime"
-            )
             connection.exec_driver_sql("""
                 ALTER DEFAULT PRIVILEGES IN SCHEMA public
                 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kats_runtime
@@ -158,10 +155,6 @@ def configure_runtime_role(app):
             connection.exec_driver_sql("""
                 ALTER DEFAULT PRIVILEGES IN SCHEMA public
                 GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime
-            """)
-            connection.exec_driver_sql("""
-                ALTER DEFAULT PRIVILEGES IN SCHEMA public
-                GRANT EXECUTE ON FUNCTIONS TO kats_runtime
             """)
 
             missing_table_grants = connection.execute(text("""
