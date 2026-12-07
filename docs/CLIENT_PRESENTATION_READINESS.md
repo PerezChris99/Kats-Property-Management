@@ -1,20 +1,18 @@
 # KATS — client presentation and operational readiness audit
 
 **Scope:** Single private Kats Properties operational system, **not SaaS**.
-**Review date:** 2026-12-07. **Review branch:** `perez`; migration-runner and target corrections are being recorded on this branch.
-**Important:** Automated CI and synthetic fixture checks are not live HTTPS
-acceptance evidence. Client review is performed only through the deployed
-Vercel preview. Do not use real people, bank details, tenant documents or funds.
+**Review date:** 2026-12-07. **Review branch:** `perez`; migration and synthetic fixture are verified on the canonical Neon child branch. Runtime grant/TLS and hosted-app acceptance remain in progress.
+**Important:** Automated checks and synthetic fixture verification are not live HTTPS acceptance evidence. The client-review target is the single-origin Render Mukono preview; a Vercel pull-request build alone is not proof of a live Flask/Neon login. The Render service has not yet been created. Do not use real people, bank details, tenant documents or funds.
 
 
 ## Live Neon audit — 7 December 2026
 
-- GitHub `perez` and `main` both point to `c30a5c6ba32789b2adf7df0fe09544ee8c3e303b`.
+- GitHub `perez` carries the corrected runtime-role provisioning path; the next release merge will synchronize it to `main`.
 - Neon project `little-mountain-04838983`; database `katsproperty`; isolated branch `mukono-demo` (`br-aged-art-bc5duvy4`); the old manually stamped branch is archived as `mukono-demo-manual-stamp-archive` (`br-fancy-field-bcowfi2x`).
 - The old manually stamped schema is preserved in `mukono-demo-manual-stamp-archive` (`br-fancy-field-bcowfi2x`). The canonical `mukono-demo` is the fresh child branch `br-aged-art-bc5duvy4`.
 - The real Flask-Migrate/Alembic runner executed revisions `0001_initial` through `0039_query_path_indexes` against the clean branch and reported `0039_query_path_indexes (head)`.
-- Independent structural read confirmed 59 public tables, 225 indexes, 25 non-internal triggers, 7 application functions, 11 FORCE-RLS tables and 12 policies. The new branch is still empty of users, properties, tenants, leases, invoices and payments.
-- `flask seed-permissions` completed on the rebuilt branch and created 136 route permission grants. Runtime-role provisioning and password authentication are still pending at this checkpoint.
+- Independent structural read confirmed 59 public tables, 225 indexes, 25 non-internal triggers, 7 application functions, 11 FORCE-RLS tables and 12 policies. The canonical branch contains the verified synthetic Mukono fixture; only fictional `.invalid` accounts exist.
+- `flask seed-permissions` completed on the rebuilt branch and created 136 route permission grants (407 role-permission rows total). The verifier reports 105 users, 10 properties, 30 floors, 120 rooms, 100 tenants, 100 active leases, 200 invoices, 143 reconciled payments, 25 maintenance requests, 20 expenses and 10 inspections; double-entry GL totals balance. `kats_runtime` exists with restricted flags; its table grants and real pooled TLS login remain pending.
 - No GitHub Actions workflow was used for this direct migration run.
 
 ## Cross-check summary
@@ -30,7 +28,7 @@ Vercel preview. Do not use real people, bank details, tenant documents or funds.
 | Notification sounds | Original Web Audio chime in workspace header for all authenticated roles; opt-in enable/mute; visual badge; new unread only and never on history load | Browsers can prevent autoplay; users must interact to enable sound. No sound if browser tab/app closed without push |
 | PWA | Manifest, install icons, production SW, offline shell, no private API cache, release update control, Chromium built-worker/installability/offline reconnect test | Physical Android and iOS device installation/test record; HTTPS deployment |
 | First paint | Removed the full-screen static marketing page that flashed over every route; a thin accessible progress strip is removed in React's first layout commit. Frontend build and browser/API CI pass on `perez` | Verify the deployed URL on cold cache and a slow mobile connection after an approved hosting deployment |
-| PostgreSQL | Complete repository Alembic chain `0001`–`0039` executed on a clean Neon child branch; route permissions seeded | **Verified 2026-12-07:** canonical `mukono-demo` is `br-aged-art-bc5duvy4`; the manually stamped original is archived under `mukono-demo-manual-stamp-archive`. The actual migration runner executed and reached head `0039_query_path_indexes`. Independent inspection confirmed 59 tables, 225 indexes, 25 triggers, 7 application functions, 11 FORCE-RLS tables and 12 policies. Route permission seeding created 136 grants. Mukono business data and runtime-role authentication remain to be completed. |
+| PostgreSQL | Complete repository Alembic chain `0001`–`0039` executed on a clean Neon child branch; route permissions seeded | **Verified 2026-12-07:** canonical `mukono-demo` is `br-aged-art-bc5duvy4`; the manually stamped original is archived under `mukono-demo-manual-stamp-archive`. The actual migration runner executed and reached head `0039_query_path_indexes`. Independent inspection confirmed 59 tables, 225 indexes, 25 triggers, 7 application functions, 11 FORCE-RLS tables and 12 policies. Route permission seeding created 136 grants. Mukono synthetic business data is seeded and verified. Runtime grants and authenticated app login still require operator acceptance. |
 | Redis-free deployment | `katsdb://` shared database rate limits, `KATS_TASK_MODE=inline`, protected `run-scheduled` CLI, `compose.hostwares.pg.yml` | Schedule recurring jobs using approved host cron; monitor job failures and clean expired rate-limit buckets |
 | External web presentation | Repo-root Vercel full-stack service config; read-only `ops/verify_vercel_preview.py` | Vercel project/account with permitted commercial use, secure settings, actual HTTPS URL and live acceptance evidence |
 | Hostwares future production | Existing audited legacy Compose plus Redis-free PostgreSQL Compose, proxy trust, backups and preflight docs | TLS/ingress details, DB recovery, restored backups, monitoring and signed client acceptance |
@@ -66,7 +64,7 @@ Vercel preview. Do not use real people, bank details, tenant documents or funds.
   localhost, Docker or a local database for this acceptance process.
 - **Web**: first provision an approved commercial hosting project, run the
   guarded `ops/setup_mukono_neon_demo.py` migration/seed from an owner-controlled
-  environment, create the non-owner/non-BYPASSRLS pooled runtime role, configure
+  environment, verify the non-owner/non-BYPASSRLS pooled runtime role and its table grants, configure
   encrypted app secrets and verify `/readyz`, login/roles, PWA and notifications
   on the HTTPS URL. GitHub's Vercel bot confirms the `kats_property_management`
   project and PR preview exist, but the connected Vercel API session cannot

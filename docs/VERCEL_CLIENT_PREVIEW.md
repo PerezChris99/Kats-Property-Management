@@ -11,17 +11,12 @@ As verified on 6 December 2026, GitHub's Vercel bot confirms the project
 `kats_property_management` exists (project ID
 `prj_sOExykqP2NXg2kRrHCoLNjH9LY6v`) and posts a PR preview at
 `https://katspropertymanagement-git-perez-blossomingmoons-projects.vercel.app`.
-The connected Vercel API session cannot inspect this project or list its
-environment variables (project/env requests return 404; the repo connector
-reports no linked project). Treat the GitHub preview comment as proof of a
+The connected Vercel API session cannot inspect this project or list its environment variables (the available connected Hobby team has no linked project for this repo). Treat the GitHub preview comment as proof of a
 build being created, **not** proof that Flask has a working Neon connection or
 that demo login succeeds. Verify the actual deployment and encrypted settings
 through the Vercel project owner.
 
-The connected Vercel team is on the **Hobby** plan. Vercel's Hobby terms
-restrict use to personal/non-commercial projects, so **upgrade to Pro or use a
-suitably authorized commercial team before exposing this business application
-to Kats Properties users**.
+The connected Vercel team is on the **Hobby** plan. Vercel's Hobby terms restrict use to personal/non-commercial projects, so it cannot host this business review. Use an approved commercial Vercel team or another hosting workspace whose owner has authorized the project before exposing the preview to Kats Properties users.
 
 In Vercel, connect the private GitHub repository
 `PerezChris99/Kats-Property-Management` under the approved account:
@@ -98,7 +93,7 @@ do not use real funds or tax submissions.
 
 The current synthetic web-review dataset is the **105-account Mukono fixture**,
 not the older 31-account starter fixture. It must live on the dedicated Neon
-child branch below. On 7 December 2026, the original manually stamped branch was preserved as `mukono-demo-manual-stamp-archive`. The canonical `mukono-demo` was rebuilt from the empty Neon `main` branch and the actual Alembic chain executed to head `0039_query_path_indexes`. Route permissions were seeded. The 105-account fixture and hosted runtime connection remain pending.
+child branch below. On 7 December 2026, the original manually stamped branch was preserved as `mukono-demo-manual-stamp-archive`. The canonical `mukono-demo` was rebuilt from the empty Neon `main` branch and the actual Alembic chain executed to head `0039_query_path_indexes`. Route permissions were seeded. The 105-account fixture has been committed and independently verified. It contains 105 accounts (five staff and 100 tenants), 10 properties, 30 floors, 120 rooms (100 occupied and 20 vacant), 100 leases, 200 invoices, 143 reconciled payments, 25 maintenance requests, 20 expenses, 10 inspections, and balanced double-entry ledger totals. The `kats_runtime` login now exists with restricted role flags; table/sequence grants and actual TLS authentication remain to be completed by the dedicated migration-owner bootstrap.
 
 | Target | Exact value |
 | --- | --- |
@@ -107,7 +102,7 @@ child branch below. On 7 December 2026, the original manually stamped branch was
 | Database | `katsproperty` |
 | Migration role | `katsproperty_owner` |
 | Direct migration host | `ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech` |
-| Runtime pooler host | `ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech` |
+| Runtime pooler host | `ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech` |
 | Alembic target | `0039_query_path_indexes` (current repository head) |
 
 The helper `ops/setup_mukono_neon_demo.py` applies the complete Alembic
@@ -119,7 +114,7 @@ GIN trigram indexes for the application's bounded `ILIKE` search fields. It is p
 
 ### Provision through the isolated operator runner
 
-The 7 December migration rebuild was executed on a temporary operator runner using the repository's own Python dependencies. No GitHub Actions workflow was required. The remaining seed/setup pass uses the same guarded script.
+The 7 December migration rebuild was executed on a temporary operator runner using the repository's own Python dependencies. No GitHub Actions workflow was required. The remaining seed/setup pass uses the same guarded script. The seeder is idempotent for the complete fixture and must not be rerun as a reset.
 
 1. Supply `DATABASE_URL` from the direct `katsproperty_owner` connection on the exact migration host, with `sslmode=verify-full` and a trusted CA certificate. Supply `KATS_MUKONO_RUNTIME_DATABASE_URL` from the exact `kats_runtime` pooled endpoint, also with `sslmode=verify-full`.
 2. Supply `APP_ENV=staging`, `KATS_MUKONO_OPERATOR_RUN=1`, `KATS_MUKONO_NEON_SETUP=1`, `KATS_MUKONO_DEMO_SEED=1`, the exact project/branch IDs, a 16+ character `KATS_MUKONO_DEMO_PASSWORD`, `KATS_TASK_MODE=inline`, and all payment/fiscal provider flags set to `false`.
@@ -163,8 +158,7 @@ Vercel Preview `DATABASE_URL`. Keep `DB_POOL_SIZE=1` and
 ### Demo login accounts
 
 The seeder creates 5 staff logins and 100 tenant logins under
-`@demo.mukono.kats.invalid`. The frontend has a searchable demo account
-selector that submits through the normal Flask login endpoint. Enable it only
+`@demo.mukono.kats.invalid`. The frontend has a searchable demo account selector that submits through the normal Flask login endpoint. Staff usernames are `owner`, `superadmin`, `manager`, `accountant` and `caretaker` at `@demo.mukono.kats.invalid`; tenant usernames run from `tenant001@demo.mukono.kats.invalid` through `tenant100@demo.mukono.kats.invalid`. The shared public demo password is `Mukono-Synthetic-Demo-2026!`. Enable it only
 for an isolated, protected synthetic review build:
 
 - `VITE_KATS_PUBLIC_DEMO=true`

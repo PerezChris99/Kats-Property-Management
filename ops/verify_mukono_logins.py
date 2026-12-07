@@ -1,0 +1,218 @@
+"""Live Flask login, role-access and tenant-isolation acceptance for Mukono demo."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from sqlalchemy import text
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError, VerifyMismatchError
+
+BACKEND = Path(__file__).resolve().parents[1] / "backend"
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from app import create_app
+from app.extensions import db
+
+
+STAFF = (
+    ("owner@demo.mukono.kats.invalid", "OWNER"),
+    ("superadmin@demo.mukono.kats.invalid", "SUPER_ADMIN"),
+    ("manager@demo.mukono.kats.invalid", "MANAGER"),
+    ("accountant@demo.mukono.kats.invalid", "ACCOUNTANT"),
+    ("caretaker@demo.mukono.kats.invalid", "CARETAKER"),
+)
+TENANTS = (
+    ("tenant001@demo.mukono.kats.invalid", "TENANT"),
+    ("tenant100@demo.mukono.kats.invalid", "TENANT"),
+)
+PASSWORD = os.getenv("KATS_MUKONO_DEMO_PASSWORD", "")
+ORIGIN = os.getenv("PUBLIC_APP_URL", "").rstrip("/")
+PROTECTED = (
+    "documents", "tenants", "leases", "invoices", "payments",
+    "maintenance_requests", "notifications", "rent_advances",
+    "bank_statements", "bank_statement_lines", "bank_reconciliation_matches",
+)
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError("Mukono login acceptance failed: " + message)
+
+
+def verify() -> dict:
+    parsed = urlparse(ORIGIN)
+    db_url = os.getenv("KATS_MUKONO_RUNTIME_DATABASE_URL", "")
+    db_parsed = urlparse(db_url)
+    require(parsed.scheme == "https" and bool(parsed.hostname),
+            "PUBLIC_APP_URL must be the exact HTTPS preview origin")
+    require(PASSWORD and len(PASSWORD) >= 16, "synthetic demo password is missing")
+    require(
+        db_parsed.scheme in ("postgresql", "postgresql+psycopg")
+        and db_parsed.username == "kats_runtime"
+        and db_parsed.hostname == "ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech"
+        and db_parsed.path == "/katsproperty"
+        and parse_qs(db_parsed.query).get("sslmode") == ["verify-full"],
+        "runtime URL is not the restricted pooled TLS endpoint",
+    )
+
+    # Build the app against the runtime URL explicitly. This test never uses
+    # the migration-owner connection, even while setup is running as owner.
+    app = create_app({
+        "SQLALCHEMY_DATABASE_URI": db_url,
+        "TESTING": True,
+        "PROPAGATE_EXCEPTIONS": True,
+    })
+
+    with app.app_context():
+        with db.engine.connect() as connection:
+            identity = connection.execute(text("""
+                SELECT current_user, current_database(),
+                       (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid())
+            """)).one()
+            require(identity[0] == "kats_runtime" and identity[1] == "katsproperty" and identity[2],
+                    "application DB connection is not kats_runtime over TLS")
+            for table in PROTECTED:
+                visible = connection.execute(text(f'SELECT count(*) FROM "{table}"')).scalar_one()
+                require(visible == 0, f"unscoped runtime query exposed {visible} {table} row(s)")
+
+    # Check every seeded password hash, not just the representative accounts
+    # used for HTTP login. The public selector must never list an unusable login.
+    from app.models import User
+    password_hasher = PasswordHasher()
+    with app.app_context():
+        seeded_users = db.session.query(User).filter(
+            User.email.like("%@demo.mukono.kats.invalid")
+        ).all()
+        require(len(seeded_users) == 105, "the complete 105-account synthetic user set is missing")
+        expected_emails = {email for email, _role in STAFF}
+        expected_emails.update(
+            f"tenant{index:03d}@demo.mukono.kats.invalid"
+            for index in range(1, 101)
+        )
+        require({user.email for user in seeded_users} == expected_emails,
+                "seeded account email set does not match the 5 staff + 100 tenant selector")
+        for account in seeded_users:
+            require(account.is_active and not account.mfa_enabled,
+                    "a seeded public preview account is inactive or unexpectedly MFA-gated")
+            try:
+                valid_hash = password_hasher.verify(account.password_hash, PASSWORD)
+            except (VerifyMismatchError, VerificationError):
+                valid_hash = False
+            require(valid_hash, "shared public password does not match " + account.email)
+
+    report = {
+        "verified": True,
+        "credential_hashes_checked": 105,
+        "login_roles": {},
+        "staff_data": {},
+        "tenant_isolation": {},
+    }
+    tenant_ids = []
+
+    for email, expected_role in STAFF + TENANTS:
+        client = app.test_client()
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": PASSWORD},
+            headers={"Origin": ORIGIN},
+            base_url=ORIGIN,
+        )
+        require(response.status_code == 200, f"password login failed for {email} (HTTP {response.status_code})")
+        user = response.get_json().get("user", {})
+        require(user.get("role") == expected_role, f"wrong role returned for {email}")
+        set_cookie = "; ".join(response.headers.getlist("Set-Cookie"))
+        require("access_token_cookie=" in set_cookie and "Secure" in set_cookie,
+                f"secure access cookie missing for {email}")
+
+        me = client.get("/api/v1/auth/me", headers={"Origin": ORIGIN}, base_url=ORIGIN)
+        require(me.status_code == 200 and me.get_json().get("user", {}).get("role") == expected_role,
+                f"authenticated cookie session did not persist for {email}")
+        report["login_roles"][expected_role + ":" + email.split("@", 1)[0]] = "PASS"
+
+        if expected_role in ("OWNER", "SUPER_ADMIN", "MANAGER", "ACCOUNTANT", "CARETAKER"):
+            dashboard = client.get("/api/v1/dashboard", base_url=ORIGIN)
+            require(dashboard.status_code == 200, f"{expected_role} cannot open staff dashboard")
+            data = dashboard.get_json()
+            require(
+                data.get("rooms") == 120 and data.get("occupied_rooms") == 100
+                and data.get("vacant_rooms") == 20,
+                f"{expected_role} dashboard does not expose the seeded room data",
+            )
+            if expected_role == "OWNER":
+                expected_routes = {
+                    "properties": ("/api/v1/properties", 10),
+                    "rooms": ("/api/v1/rooms", 120),
+                    "tenants": ("/api/v1/tenants", 100),
+                    "leases": ("/api/v1/leases", 100),
+                    "invoices": ("/api/v1/invoices", 200),
+                    "payments": ("/api/v1/payments", 143),
+                }
+                for label, (path, expected_total) in expected_routes.items():
+                    result = client.get(path, base_url=ORIGIN)
+                    require(result.status_code == 200, f"owner cannot open {label} (HTTP {result.status_code})")
+                    require(result.get_json().get("total") == expected_total,
+                            f"owner sees an unexpected {label} count")
+                    report["staff_data"][label] = expected_total
+        else:
+            lease = client.get("/api/v1/tenant/lease", base_url=ORIGIN)
+            require(lease.status_code == 200 and lease.get_json().get("lease"),
+                    f"tenant login has no isolated active lease: {email}")
+            tenant_id = lease.get_json()["lease"].get("tenant_id")
+            require(bool(tenant_id), f"tenant lease has no tenant identity: {email}")
+            tenant_ids.append(tenant_id)
+
+            invoices = client.get("/api/v1/invoices", base_url=ORIGIN)
+            require(invoices.status_code == 200, f"tenant invoice page failed: {email}")
+            invoice_payload = invoices.get_json()
+            require(invoice_payload.get("total") == 2,
+                    f"tenant should see only its own two invoices: {email}")
+            require(
+                all(item.get("tenant_id") == tenant_id for item in invoice_payload.get("items", [])),
+                f"tenant invoice list crossed its RLS boundary: {email}",
+            )
+            tenant_dashboard = client.get("/api/v1/tenant/dashboard", base_url=ORIGIN)
+            require(
+                tenant_dashboard.status_code == 200
+                and tenant_dashboard.get_json().get("invoices") == 2,
+                f"tenant dashboard did not show the two seeded invoices: {email}",
+            )
+            for denied_path in ("/api/v1/dashboard", "/api/v1/properties", "/api/v1/tenants"):
+                denied = client.get(denied_path, base_url=ORIGIN)
+                require(denied.status_code == 403,
+                        f"tenant role gained staff access to {denied_path}")
+            report["tenant_isolation"][email.split("@", 1)[0]] = {
+                "active_lease": True,
+                "own_invoices": 2,
+                "staff_routes_denied": True,
+            }
+
+        csrf = client.get_cookie("csrf_access_token", domain=parsed.hostname)
+        require(csrf is not None, f"secure CSRF cookie missing for {email}")
+        logout = client.post(
+            "/api/v1/auth/logout",
+            json={},
+            headers={"Origin": ORIGIN, "X-CSRF-TOKEN": csrf.value},
+            base_url=ORIGIN,
+        )
+        require(logout.status_code == 200, f"seed demo logout/CSRF flow failed for {email}")
+
+    require(len(tenant_ids) == 2 and tenant_ids[0] != tenant_ids[1],
+            "tenant001 and tenant100 do not resolve to distinct tenant records")
+    report["tenant_isolation"]["separate_profiles"] = True
+    report["summary"] = (
+        "Five staff roles and two tenant roles signed in through /auth/login; "
+        "secure cookies persisted; owner saw all 10 properties, 120 rooms, "
+        "100 tenants, 100 leases, 200 invoices and 143 payments; tenants "
+        "saw only their two invoices and were denied staff routes."
+    )
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return report
+
+
+if __name__ == "__main__":
+    verify()
