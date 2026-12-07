@@ -26,9 +26,9 @@ STAFF = (
     ("accountant@demo.mukono.kats.invalid", "ACCOUNTANT"),
     ("caretaker@demo.mukono.kats.invalid", "CARETAKER"),
 )
-TENANTS = (
-    ("tenant001@demo.mukono.kats.invalid", "TENANT"),
-    ("tenant100@demo.mukono.kats.invalid", "TENANT"),
+TENANTS = tuple(
+    (f"tenant{index:03d}@demo.mukono.kats.invalid", "TENANT")
+    for index in range(1, 101)
 )
 PASSWORD = os.getenv("KATS_MUKONO_DEMO_PASSWORD", "")
 ORIGIN = os.getenv("PUBLIC_APP_URL", "").rstrip("/")
@@ -175,16 +175,29 @@ def verify() -> dict:
                 all(item.get("tenant_id") == tenant_id for item in invoice_payload.get("items", [])),
                 f"tenant invoice list crossed its RLS boundary: {email}",
             )
-            tenant_dashboard = client.get("/api/v1/tenant/dashboard", base_url=ORIGIN)
-            require(
-                tenant_dashboard.status_code == 200
-                and tenant_dashboard.get_json().get("invoices") == 2,
-                f"tenant dashboard did not show the two seeded invoices: {email}",
+
+            # Authenticate every seeded tenant and prove the account resolves
+            # to its own tenant profile and invoices. The first/last records
+            # also exercise the complete dashboard and explicit staff denials.
+            boundary_account = email in (
+                "tenant001@demo.mukono.kats.invalid",
+                "tenant100@demo.mukono.kats.invalid",
             )
-            for denied_path in ("/api/v1/dashboard", "/api/v1/properties", "/api/v1/tenants"):
-                denied = client.get(denied_path, base_url=ORIGIN)
+            if boundary_account:
+                tenant_dashboard = client.get("/api/v1/tenant/dashboard", base_url=ORIGIN)
+                require(
+                    tenant_dashboard.status_code == 200
+                    and tenant_dashboard.get_json().get("invoices") == 2,
+                    f"tenant dashboard did not show the two seeded invoices: {email}",
+                )
+                for denied_path in ("/api/v1/dashboard", "/api/v1/properties", "/api/v1/tenants"):
+                    denied = client.get(denied_path, base_url=ORIGIN)
+                    require(denied.status_code == 403,
+                            f"tenant role gained staff access to {denied_path}")
+            else:
+                denied = client.get("/api/v1/dashboard", base_url=ORIGIN)
                 require(denied.status_code == 403,
-                        f"tenant role gained staff access to {denied_path}")
+                        f"tenant role gained staff dashboard access: {email}")
             report["tenant_isolation"][email.split("@", 1)[0]] = {
                 "active_lease": True,
                 "own_invoices": 2,
@@ -201,14 +214,15 @@ def verify() -> dict:
         )
         require(logout.status_code == 200, f"seed demo logout/CSRF flow failed for {email}")
 
-    require(len(tenant_ids) == 2 and tenant_ids[0] != tenant_ids[1],
-            "tenant001 and tenant100 do not resolve to distinct tenant records")
+    require(len(tenant_ids) == 100 and len(set(tenant_ids)) == 100,
+            "the 100 tenant accounts do not resolve to 100 distinct tenant records")
     report["tenant_isolation"]["separate_profiles"] = True
     report["summary"] = (
-        "Five staff roles and two tenant roles signed in through /auth/login; "
-        "secure cookies persisted; owner saw all 10 properties, 120 rooms, "
-        "100 tenants, 100 leases, 200 invoices and 143 payments; tenants "
-        "saw only their two invoices and were denied staff routes."
+        "All five staff accounts and all 100 tenant accounts signed in through "
+        "/auth/login; every secure cookie session persisted; owner saw all 10 "
+        "properties, 120 rooms, 100 tenants, 100 leases, 200 invoices and 143 "
+        "payments; all 100 tenants saw only their own two invoices. Tenant "
+        "staff-route denial was checked for both boundary accounts."
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return report

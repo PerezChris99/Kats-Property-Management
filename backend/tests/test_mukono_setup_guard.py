@@ -181,3 +181,25 @@ def test_migration_connection_must_use_dedicated_owner_role():
         assert "katsproperty_owner" in str(error)
     else:
         raise AssertionError("generic owner role was accepted for migrations")
+
+
+def test_runtime_setup_verifies_owner_default_privileges_and_finance_rls():
+    source = SCRIPT.read_text(encoding="utf-8")
+    for token in (
+        "ALTER DEFAULT PRIVILEGES FOR ROLE katsproperty_owner",
+        "pg_default_acl",
+        "aclexplode(d.defaclacl)",
+        '"bank_statements"',
+        '"bank_statement_lines"',
+        '"bank_reconciliation_matches"',
+    ):
+        assert token in source
+
+
+def test_login_acceptance_covers_all_one_hundred_tenant_accounts():
+    login_source = (
+        SCRIPT.parent / "verify_mukono_logins.py"
+    ).read_text(encoding="utf-8")
+    assert "for index in range(1, 101)" in login_source
+    assert "len(tenant_ids) == 100" in login_source
+    assert "all(item.get(\"tenant_id\") == tenant_id" in login_source

@@ -12,6 +12,29 @@ from .config import Config, configured_origins, validate_production_config
 from .extensions import db, migrate, jwt, limiter
 from . import postgres_rate_limit  # noqa: F401 - registers shared katsdb:// with limits
 
+def _postgres_readiness_row_is_valid(row):
+    """Require a migrated schema and a least-privilege runtime DB login.
+
+    This deliberately checks every public table and sequence: SELECT 1 alone
+    can succeed while authentication or workspace queries still fail because
+    the application role has no table grants.
+    """
+    if row is None:
+        return False
+    return (
+        bool(row["can_login"])
+        and not bool(row["is_superuser"])
+        and not bool(row["can_create_databases"])
+        and not bool(row["can_create_roles"])
+        and not bool(row["inherits_role_privileges"])
+        and not bool(row["bypasses_rls"])
+        and bool(row["schema_revision"])
+        and int(row["table_count"]) > 0
+        and int(row["tables_missing_crud"]) == 0
+        and int(row["sequences_missing_privileges"]) == 0
+    )
+
+
 def create_app(test_config=None):
     if test_config is None:
         validate_production_config()
@@ -142,7 +165,63 @@ def create_app(test_config=None):
     def ready():
         now = time.monotonic()
         if now >= readiness["last_ok_until"]:
-            db.session.execute(text("SELECT 1"))
+            try:
+                if db.engine.dialect.name == "postgresql":
+                    state = db.session.execute(text("""
+                        SELECT
+                            r.rolcanlogin AS can_login,
+                            r.rolsuper AS is_superuser,
+                            r.rolcreatedb AS can_create_databases,
+                            r.rolcreaterole AS can_create_roles,
+                            r.rolinherit AS inherits_role_privileges,
+                            r.rolbypassrls AS bypasses_rls,
+                            (SELECT version_num FROM public.alembic_version LIMIT 1) AS schema_revision,
+                            (
+                                SELECT count(*)
+                                FROM pg_class c
+                                JOIN pg_namespace n ON n.oid = c.relnamespace
+                                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+                                  AND c.relname <> 'kats_demo_marker'
+                            ) AS table_count,
+                            (
+                                SELECT count(*)
+                                FROM pg_class c
+                                JOIN pg_namespace n ON n.oid = c.relnamespace
+                                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+                                  AND c.relname <> 'kats_demo_marker'
+                                  AND (
+                                    NOT has_table_privilege(current_user, c.oid, 'SELECT')
+                                    OR NOT has_table_privilege(current_user, c.oid, 'INSERT')
+                                    OR NOT has_table_privilege(current_user, c.oid, 'UPDATE')
+                                    OR NOT has_table_privilege(current_user, c.oid, 'DELETE')
+                                  )
+                            ) AS tables_missing_crud,
+                            (
+                                SELECT count(*)
+                                FROM pg_class c
+                                JOIN pg_namespace n ON n.oid = c.relnamespace
+                                WHERE n.nspname = 'public' AND c.relkind = 'S'
+                                  AND (
+                                    NOT has_sequence_privilege(current_user, c.oid, 'USAGE')
+                                    OR NOT has_sequence_privilege(current_user, c.oid, 'SELECT')
+                                    OR NOT has_sequence_privilege(current_user, c.oid, 'UPDATE')
+                                  )
+                            ) AS sequences_missing_privileges
+                        FROM pg_roles r
+                        WHERE r.rolname = current_user
+                    """)).mappings().one_or_none()
+                    if not _postgres_readiness_row_is_valid(state):
+                        app.logger.warning("database_readiness_check_failed")
+                        return jsonify(status="not_ready"), 503
+                else:
+                    db.session.execute(text("SELECT 1"))
+            except Exception as error:
+                # Keep provider, SQL and credential details out of public probes.
+                app.logger.warning(
+                    "database_readiness_check_failed error_type=%s",
+                    type(error).__name__,
+                )
+                return jsonify(status="not_ready"), 503
             readiness["last_ok_until"] = now + 3.0
         return jsonify(status="ready")
 
