@@ -1,10 +1,17 @@
 """Live Flask login, role-access and tenant-isolation acceptance for Mukono demo."""
 from __future__ import annotations
 
+import json
 import os
+import sys
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from sqlalchemy import text
+
+BACKEND = Path(__file__).resolve().parents[1] / "backend"
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
 
 from app import create_app
 from app.extensions import db
@@ -170,7 +177,7 @@ def verify() -> dict:
         "100 tenants, 100 leases, 200 invoices and 143 payments; tenants "
         "saw only their two invoices and were denied staff routes."
     )
-    print(report)
+    print(json.dumps(report, indent=2, sort_keys=True))
     return report
 
 
