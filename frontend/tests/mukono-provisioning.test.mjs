@@ -17,6 +17,9 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   assert.ok(workflow.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_target"));
   assert.ok(workflow.includes('MUKONO-DEMO-BRANCH'));
   assert.ok(workflow.includes('environment: mukono-demo'));
+  assert.ok(workflow.includes('PUBLIC_APP_URL: https://mukono-login-check.kats.invalid'));
+  assert.ok(workflow.includes('CORS_ORIGINS: https://mukono-login-check.kats.invalid'));
+  assert.ok(workflow.includes('COOKIE_SECURE: "true"'));
   assert.ok(workflow.includes('secrets.KATS_MUKONO_DATABASE_URL'));
   assert.ok(workflow.includes('secrets.KATS_MUKONO_RUNTIME_DATABASE_URL'));
   assert.ok(workflow.includes('secrets.KATS_MUKONO_DEMO_PASSWORD'));
