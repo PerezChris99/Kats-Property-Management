@@ -25,7 +25,8 @@ if [ "${KATS_RUN_MUKONO_PROVISION:-0}" = "1" ]; then
   unset KATS_MUKONO_NEON_PROJECT_ID
   unset KATS_MUKONO_NEON_BRANCH_ID
   unset KATS_MUKONO_DEMO_PASSWORD
-  echo "[KATS] Owner credential removed from the application process; runtime URL selected."
+  unset KATS_RUN_MUKONO_PROVISION
+  echo "[KATS] One-time owner and provisioning credentials removed from the application process; runtime URL selected."
 fi
 
 export APP_ENV=production
