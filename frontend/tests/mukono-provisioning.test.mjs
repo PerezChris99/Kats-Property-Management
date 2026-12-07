@@ -27,21 +27,22 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   assert.ok(script.includes('refs/heads/perez'));
   assert.ok(script.includes('KATS_MUKONO_RUNTIME_DATABASE_URL'));
   assert.ok(script.includes('NOBYPASSRLS'));
-  assert.ok(script.includes('non-inheriting ADMIN OPTION'));
+  assert.ok(script.includes('GRANT kats_runtime TO katsproperty_owner'));
+  assert.ok(script.includes('WITH ADMIN OPTION, INHERIT FALSE, SET FALSE'));
   assert.ok(script.includes('membership.admin_option'));
-  assert.ok(seed.includes('BRANCH_ID = "br-fancy-field-bcowfi2x"'));
+  assert.ok(seed.includes('BRANCH_ID = "br-aged-art-bc5duvy4"'));
   assert.ok(seed.includes('KATS_MUKONO_DEMO_SEED'));
   assert.ok(seed.includes('parsed.username != "katsproperty_owner"'));
 });
 
 test('runtime role must be least-privilege and authenticate on the dedicated pooled endpoint', () => {
   const script = read('../ops/setup_mukono_neon_demo.py');
-  assert.ok(script.includes('ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech'));
+  assert.ok(script.includes('ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech'));
   for (const flag of ['NOSUPERUSER','NOCREATEDB','NOCREATEROLE','NOINHERIT','NOREPLICATION','NOBYPASSRLS']) {
     assert.ok(script.includes(flag), 'missing runtime restriction: ' + flag);
   }
-  assert.ok(script.includes('SELECT current_user, current_database()'));
-  assert.ok(script.includes('Restricted pooled runtime role created and login tested'));
+  assert.ok(script.includes('SELECT current_user, current_database(),'));
+  assert.ok(script.includes('Restricted pooled runtime role authenticated over verified TLS'));
 });
 
 test('database verifier checks tenant links, reconciled invoices and double-entry control totals', () => {
