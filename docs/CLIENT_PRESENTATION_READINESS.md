@@ -2,9 +2,7 @@
 
 **Scope:** Single private Kats Properties operational system, **not SaaS**.
 **Review date:** 2026-12-07. **Review branch:** `perez`; migration and synthetic fixture are verified on the canonical Neon child branch. Runtime grant/TLS and hosted-app acceptance remain in progress.
-**Important:** Automated CI and synthetic fixture checks are not live HTTPS
-acceptance evidence. Client review is performed only through the deployed
-Vercel preview. Do not use real people, bank details, tenant documents or funds.
+**Important:** Automated checks and synthetic fixture verification are not live HTTPS acceptance evidence. The client-review target is the single-origin Render Mukono preview; a Vercel pull-request build alone is not proof of a live Flask/Neon login. The Render service has not yet been created. Do not use real people, bank details, tenant documents or funds.
 
 
 ## Live Neon audit — 7 December 2026
