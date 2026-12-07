@@ -1,6 +1,10 @@
 name: Provision Mukono preview database
 
 on:
+  # Pushes validate that this one-shot workflow stays safe without connecting
+  # to Neon. Real provisioning remains an explicitly confirmed manual action.
+  push:
+    branches: [perez, main]
   workflow_dispatch:
     inputs:
       confirm_target:
@@ -16,6 +20,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  push-guard:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm database provisioning remains manual-only
+        run: |
+          echo "::notice::Push validation only. No Neon credentials are loaded and no database operations are run."
+
+  dispatch-guard:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require explicit target confirmation
+        shell: bash
+        env:
+          CONFIRM_TARGET: ${{ inputs.confirm_target }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_TARGET" = "MUKONO-DEMO-BRANCH"
+
   provision:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_target == 'MUKONO-DEMO-BRANCH' }}
     runs-on: ubuntu-latest
