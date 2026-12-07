@@ -107,3 +107,14 @@ Do not replace the protected setup with ad hoc grants from the Neon MCP `owner` 
 - [ ] The hosted API's actual `DATABASE_URL` is confirmed to be the restricted pooled runtime URL, not the migration-owner URL.
 
 Until these checks pass, do not claim that users can sign in or access all records.
+
+
+## Follow-up verification after the initial audit
+
+A direct `GRANT` issued through the connected Neon SQL tool returned an empty success result, but a fresh catalog read showed no ACL changes. A second transactional check confirmed that `current_user` remained `owner`, `has_table_privilege('kats_runtime', 'public.users', 'SELECT')` remained false, and the table ACL remained owned only by `katsproperty_owner`. The attempted grants did not persist. Do not treat a successful tool response as a database ACL change without a post-commit catalog verification.
+
+The Neon connection is pinned to the `owner` role and cannot grant or change default privileges for `katsproperty_owner`. The protected provisioning runner is still required because it authenticates with the dedicated migration-owner credential and separately verifies the pooled runtime login.
+
+The connected Vercel integration exposes only the `BlossomingMoon's projects` Hobby team, with no linked projects for this repository. The recorded project ID cannot be resolved in that team, the repository search returns no Vercel project, and deployment listing is forbidden for the recorded project. Therefore the deployed `DATABASE_URL`, frontend demo variables, alias target and current Vercel deployment state are not independently verified in this session. No Vercel deployment was requested or triggered during this audit.
+
+The application readiness probe is being hardened to verify the current PostgreSQL role's safety flags, Alembic schema presence, CRUD access to every public table and sequence privileges. A plain `SELECT 1` is not an adequate readiness test for this app. The protected login verifier is also being expanded to authenticate all 105 seeded accounts, rather than only five staff and two sample tenants.

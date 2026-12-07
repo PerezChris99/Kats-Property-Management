@@ -198,7 +198,7 @@ def test_runtime_setup_verifies_owner_default_privileges_and_finance_rls():
 
 def test_login_acceptance_covers_all_one_hundred_tenant_accounts():
     login_source = (
-        SCRIPT.parents[2] / "ops" / "verify_mukono_logins.py"
+        SCRIPT.parent / "verify_mukono_logins.py"
     ).read_text(encoding="utf-8")
     assert "for index in range(1, 101)" in login_source
     assert "len(tenant_ids) == 100" in login_source
