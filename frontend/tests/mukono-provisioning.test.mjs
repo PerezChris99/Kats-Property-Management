@@ -12,8 +12,8 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   assert.ok(workflow.includes('push:'));
   assert.ok(workflow.includes('push-guard:'));
   assert.ok(workflow.includes('dispatch-guard:'));
-  assert.ok(workflow.includes("github.event_name == 'push'"));
-  assert.ok(workflow.includes('Push validation only. No Neon credentials are loaded'));
+  assert.ok(workflow.includes('Non-provisioning validation only. No Neon credentials are loaded'));
+  assert.equal(/push-guard:\\s+if:/.test(workflow), false);
   assert.ok(workflow.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_target"));
   assert.ok(workflow.includes('MUKONO-DEMO-BRANCH'));
   assert.ok(workflow.includes('environment: mukono-demo'));
