@@ -27,7 +27,7 @@ def vercel_deployment_origin():
 # This stable client-review hostname was explicitly selected by the
 # operator. Keep it pinned even when Vercel's generated deployment hostname
 # changes; never broaden this to a wildcard or trust request-supplied origins.
-APPROVED_CLIENT_REVIEW_ORIGIN = "https://katspropertymanageent.vercel.app"
+APPROVED_CLIENT_REVIEW_ORIGIN = "https://katspropertymanagement.vercel.app"
 
 
 def configured_origins():

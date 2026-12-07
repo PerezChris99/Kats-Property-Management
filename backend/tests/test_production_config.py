@@ -15,6 +15,19 @@ def configure(monkeypatch):
     monkeypatch.setenv("CORS_ORIGINS","https://kats.example.test")
     monkeypatch.setenv("PUBLIC_REGISTRATION_ENABLED","false")
 
+def test_approved_client_review_origin_is_pinned_in_production(monkeypatch):
+    from app.config import APPROVED_CLIENT_REVIEW_ORIGIN, configured_origins
+
+    configure(monkeypatch)
+    monkeypatch.setenv("CORS_ORIGINS", "https://kats.example.test")
+    assert APPROVED_CLIENT_REVIEW_ORIGIN == "https://katspropertymanagement.vercel.app"
+    assert configured_origins() == [
+        "https://kats.example.test",
+        "https://katspropertymanagement.vercel.app",
+    ]
+    validate_production_config()
+
+
 def test_production_cors_rejects_wildcards_mixed_origins_and_self_registration(monkeypatch):
     configure(monkeypatch)
     validate_production_config()

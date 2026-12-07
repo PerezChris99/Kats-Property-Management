@@ -21,8 +21,10 @@ The connected Vercel team is on the **Hobby** plan. Vercel's Hobby terms restric
 In Vercel, connect the private GitHub repository
 `PerezChris99/Kats-Property-Management` under the approved account:
 
-- Project name: e.g. `katspropertymanageent` (choose the real project
-  name once; do not claim that a specific URL exists until Vercel assigns it).
+- Intended stable client-review hostname: `https://katspropertymanagement.vercel.app`.
+  Attach this exact alias to the existing full-stack Vercel project under
+  **Settings → Domains**; do not create a second frontend-only project. Keep
+  the actual project name already linked to the repository.
 - **Root Directory: repo root** (`.`), NOT `frontend`; the repo-root
   `vercel.json` declares `services.web` at `frontend/` and `services.api`
   at `backend/` with `entrypoint: wsgi:app`. In the Vercel project settings, set
