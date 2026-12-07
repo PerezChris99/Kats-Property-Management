@@ -183,11 +183,11 @@ def configure_runtime_role(app):
                 "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kats_runtime"
             )
             connection.exec_driver_sql("""
-                ALTER DEFAULT PRIVILEGES IN SCHEMA public
+                ALTER DEFAULT PRIVILEGES FOR ROLE katsproperty_owner IN SCHEMA public
                 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kats_runtime
             """)
             connection.exec_driver_sql("""
-                ALTER DEFAULT PRIVILEGES IN SCHEMA public
+                ALTER DEFAULT PRIVILEGES FOR ROLE katsproperty_owner IN SCHEMA public
                 GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime
             """)
 
