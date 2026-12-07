@@ -4,7 +4,7 @@
 
 Manage a single business's properties, tenants, leases, rent, maintenance and financial records in one role-controlled workspace. Designed for daily operations across the owner's portfolio—not a SaaS service for unrelated landlords. All monetary values are recorded in integer **Uganda shillings (UGX)**.
 
-> **Release status:** The source has automated CI coverage, including PostgreSQL, browser and Windows launcher checks. **Production deployment, bank/payment integrations, data migration, live-device testing and client acceptance are not yet signed off.** CI success does not certify production readiness or authorize real-money or fiscal operations.
+> **Release status:** This is a client-review build using fictional records. Push code to GitHub and Vercel deploys it automatically; the application and API use one Neon PostgreSQL database. Live payment and fiscal integrations remain disabled.
 
 ## Product boundary
 
@@ -38,26 +38,20 @@ KATS is **one private property-management system belonging to Kats Properties**.
 | **Task execution & rate limits** | PostgreSQL shared fixed-window limits for the Redis-free client demo; inline on-demand tasks; optional Celery/Redis for independently configured queued production jobs |
 | **Security** | Argon2id passwords, JWT secure cookies with CSRF controls, role permissions, TOTP MFA, audited financial events, PostgreSQL RLS on selected private tables |
 | **Files & integrations** | Optional S3-compatible private storage, ClamAV scanning, SMTP; gated MTN/Airtel/EFRIS adapters |
-| **Deployment** | Docker Compose, Nginx static frontend, Caddy HTTPS edge or trusted Hostwares TLS proxy |
-| **Quality** | pytest, Node.js tests, ESLint, Playwright/Chromium browser tests, GitHub Actions and PostgreSQL migration/invariant checks |
+| **Deployment** | One Vercel project (React + Flask) connected to one Neon PostgreSQL database |
+| **Quality** | Optional local pytest, Node.js and browser checks; deployment does not depend on CI workflows |
 
 ## Architecture
 
 ~~~mermaid
 flowchart TB
-    USERS["Owner · Staff · Tenants<br/>Desktop & mobile browsers"] --> EDGE["HTTPS edge<br/>Caddy or trusted Hostwares proxy"]
-    EDGE --> WEB["Nginx · React/Vite build<br/>Static UI / PWA"]
-    EDGE --> API["Gunicorn · Flask REST API<br/>Auth · RBAC · Business rules"]
-    WEB -. "Same-origin /api/v1" .-> API
-    API --> DB[("Private PostgreSQL<br/>business records · accounting · audit")]
-    API --> LIMITS[("PostgreSQL shared limit counters<br/>Redis-free demo")]
-    API -. "Optional external scheduler" .-> WORKER["Scheduled/queued jobs<br/>separate executor when enabled"]
-    WORKER --> DB
-    API -. "Configured, scanned storage only" .-> FILES["S3-compatible objects<br/>ClamAV"]
-    API -. "Approved integrations only" .-> EXTERNAL["MTN / Airtel · URA EFRIS<br/>SMTP and other providers"]
+    USERS["Owner · Staff · Tenants"] --> VERCEL["One Vercel deployment<br/>React/Vite + Flask API"]
+    VERCEL --> WEB["Web interface · PWA"]
+    WEB -. "Same-origin /api/v1" .-> API["Flask API<br/>Login · roles · property operations"]
+    API --> DB[("Neon PostgreSQL<br/>properties · tenants · rent · accounting")]
 ~~~
 
-The application is a **modular monolith**. Backend, workers, database and frontend are deployed as separate services, without introducing SaaS tenant provisioning or unnecessary microservices. API/database services are private; only the approved HTTPS ingress is public.
+The web app and API deploy together under one hostname. Neon stores the application data. There is no separate worker, Redis service or CI pipeline in this client-review setup.
 
 ### Collections and accounting controls
 
@@ -96,73 +90,65 @@ flowchart LR
 
 See [Windows development](docs/NATIVE_DEVELOPMENT.md) and [local PostgreSQL demo](docs/LOCAL_POSTGRES_DEMO.md). **Never reuse demo accounts or fictional seed data in production.**
 
-## Verification
+## Optional local checks
 
-From the repository root on Windows:
-
-~~~powershell
-.\tests\test-all.bat
-~~~
-
-The full suite needs Docker Desktop. For a quick frontend check:
+These checks are for development only; they are not part of deployment:
 
 ~~~bash
 cd frontend
 npm ci
+npm run check
 npm run build
 ~~~
 
-GitHub Actions runs backend/API and migrated PostgreSQL checks, frontend/browser tests and Windows launcher tests for pull requests to `main` and pushes to `main`. See [test entry points](tests/README.md) and [go-live requirements](docs/GO_LIVE_CHECKLIST.md).
+Backend tests can be run separately from the `backend` directory with
+`python -m pytest`. The Vercel build itself runs only the frontend build and
+the Flask service packaging.
 
-## Client review on Vercel (not the Hostwares launch)
+## Deployment
 
-The repository can be prepared as a **full-stack Vercel Services** project
-(React frontend + Flask backend) for client acceptance against **fictional,
-isolated** PostgreSQL data, using shared database-backed rate limits and no Redis for client review. The deployment must be under a Vercel plan
-permitted for commercial client work; the connected Hobby team is not
-sufficient for that use. No actual Vercel deployment or live URL is assumed.
+There is one deployment path:
 
-Read **[Vercel client review setup](docs/VERCEL_CLIENT_PREVIEW.md)** and use
-`ops/vercel.env.sample` as a key-name checklist only (never as real secrets).
-The optional read-only live probe is
-`python ops/verify_vercel_preview.py --url https://ACTUAL-VERCEL-REVIEW-HOST`.
-Request-triggered demo jobs can run inline, but **scheduled jobs still require a separate approved scheduler**; an HTTP-only Vercel deployment does not run monthly/daily jobs automatically. Keep Hostwares as the separate
-production system.
+1. Connect this GitHub repository to the existing Vercel project. Keep the
+   repository root as the project root; `vercel.json` already connects the
+   React/Vite frontend and Flask API under one hostname.
+2. Keep `main` as the Vercel production branch. Pushes to `perez` create
+   preview deployments; merging to `main` automatically deploys the live
+   site. No GitHub Actions or separate CI pipeline is required.
+3. Attach the exact domain **https://katspropertymanagement.vercel.app** to
+   that Vercel project.
+4. Set the Vercel environment variables using `ops/vercel.env.sample`.
+   `DATABASE_URL` must be the pooled Neon connection for the restricted
+   `kats_runtime` role. Never put the database-owner URL in the app.
+5. Keep MTN MoMo, Airtel Money and EFRIS disabled for this demo.
 
-## Client presentation cross-check and incoming notifications
+The application uses the existing isolated Neon database and its fictional
+Mukono data. It does not create or reset data on deployment. Database schema
+changes are applied deliberately, not on every app startup. Vercel environment
+variable changes take effect after a redeployment.
 
-See **[Client presentation readiness audit](docs/CLIENT_PRESENTATION_READINESS.md)**.
-The workspace now includes an account-scoped unread notification bell and
-opt-in, low-volume sound for newly arriving operational events. Admins,
-managers, accountants, caretakers and tenants receive only role-appropriate
-records; the browser never automatically plays old notifications on sign-in.
-Audio requires a click to enable and the app to remain open. OS-level
-background push and outbound email/SMS still need approved integrations.
+See the [Vercel deployment notes](docs/VERCEL_CLIENT_PREVIEW.md). The demo
+runs request-triggered work inline; recurring jobs and live payment/fiscal
+processing are outside this simple client-review deployment.
 
-For the later **Redis-free Hostwares option**, deploy with
-`compose.hostwares.pg.yml` and the existing `katsdb://` PostgreSQL
-rate-limiter. Recurring work requires the protected `run-scheduled` commands
-to be configured with an external cron; no hidden Celery/Redis dependency is
-introduced in this alternative.
+## Notifications
 
-## Production and capacity
+The workspace includes an account-scoped notification bell and optional
+low-volume sound for new events. Notifications are visible only to the
+authorized account. Sound is enabled by a user click and works while the app
+is open. Background push and outbound email/SMS are not part of this simple
+deployment.
 
-The baseline can serve a small single-owner operation **subject to real deployment and acceptance testing**. Tens of users are the expected use case; **hundreds of registered users are a capacity objective, not a tested guarantee**. Concurrent traffic, payment volume, report queries and background jobs determine actual limits.
+## Current demo boundaries
 
-Before launch or scaling:
-
-- Provision private managed PostgreSQL, restricted DB roles, HTTPS, isolated secrets and durable storage as needed. Use a PostgreSQL-backed shared rate limiter for Redis-free deployments; add Redis/Celery only if the eventual queued-production architecture requires it.
-- Verify backup **restoration**, rollback, migrations, MFA enrollment, role-level isolation and operational alerting in staging.
-- Load-test authenticated owner, staff and tenant flows and payment concurrency; measure p95/p99 latency, errors, DB pool pressure, queue depth and resource use before raising worker counts.
-- Complete provider sandbox/settlement acceptance, accountant reconciliation, legal/privacy review, real Android/iOS testing and owner signoff.
-
-Start with the existing single-business architecture. Scale API replicas and optional worker replicas and tune SQL/indices **from measured bottlenecks**, maintaining a single scheduler and shared rate limiter. No production capacity or availability SLA has been established.
-
+- The database contains fictional demo records. Do not enter real tenant or financial data.
+- MTN MoMo, Airtel Money and EFRIS remain disabled.
+- Recurring jobs do not run automatically on Vercel; they are outside this client-review deployment.
+- Email invitations require separate SMTP settings.
 ## Documentation
 
-- **[Architecture](docs/ARCHITECTURE.md)** · **[Development](docs/NATIVE_DEVELOPMENT.md)** · **[Testing](tests/README.md)**
-- **[Production deployment](docs/PRODUCTION_DEPLOYMENT.md)** · **[Hostwares runbook](docs/HOSTWARES_DEPLOYMENT.md)** · **[Security & performance](docs/PRODUCTION_PERFORMANCE.md)**
-- **[Delivery status](docs/DELIVERY_STATUS.md)** · **[Operations](docs/OPERATIONS.md)** · **[Go-live checklist](docs/GO_LIVE_CHECKLIST.md)** · **[Presentation acceptance](docs/PRESENTATION_ACCEPTANCE.md)**
+- **[Vercel deployment](docs/VERCEL_CLIENT_PREVIEW.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Local development](docs/NATIVE_DEVELOPMENT.md)**
+- **[Optional local tests](tests/README.md)**
 
 ## Ownership & license
 
