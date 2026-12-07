@@ -1,3 +1,6 @@
+from app import _postgres_readiness_row_is_valid
+
+
 def test_health(client):
     assert client.get("/healthz").json == {"status": "ok"}
     assert client.get("/readyz").json == {"status": "ready"}
@@ -10,3 +13,36 @@ def test_registration_disabled(client):
         "full_name": "Anonymous", "email": "a@example.test", "password": "Verylongpassword!"
     })
     assert response.status_code == 403
+
+
+def test_postgres_readiness_rejects_missing_runtime_grants_and_unsafe_roles():
+    valid = {
+        "can_login": True,
+        "is_superuser": False,
+        "can_create_databases": False,
+        "can_create_roles": False,
+        "inherits_role_privileges": False,
+        "bypasses_rls": False,
+        "schema_revision": "0039_query_path_indexes",
+        "table_count": 59,
+        "tables_missing_crud": 0,
+        "sequences_missing_privileges": 0,
+    }
+    assert _postgres_readiness_row_is_valid(valid)
+
+    for key, value in (
+        ("can_login", False),
+        ("is_superuser", True),
+        ("can_create_databases", True),
+        ("can_create_roles", True),
+        ("inherits_role_privileges", True),
+        ("bypasses_rls", True),
+        ("schema_revision", None),
+        ("table_count", 0),
+        ("tables_missing_crud", 1),
+        ("sequences_missing_privileges", 1),
+    ):
+        invalid = {**valid, key: value}
+        assert not _postgres_readiness_row_is_valid(invalid), key
+
+    assert not _postgres_readiness_row_is_valid(None)
