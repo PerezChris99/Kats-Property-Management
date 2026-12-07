@@ -43,4 +43,5 @@ RUN chmod 0755 /usr/local/bin/kats-start \
     && chown -R katsapp:katsapp /app /srv/kats
 
 EXPOSE 10000
+HEALTHCHECK --start-period=60s --interval=30s --timeout=5s --retries=3 CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/readyz' % os.getenv('PORT', '10000'), timeout=4)" || exit 1
 ENTRYPOINT ["/usr/local/bin/kats-start"]
