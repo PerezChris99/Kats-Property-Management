@@ -108,6 +108,39 @@ def configure_runtime_role(app):
                 }).scalar_one()
                 connection.exec_driver_sql(ddl)
 
+            # The migration owner is the table owner. Give it role-management
+            # authority on kats_runtime without inheriting runtime data access
+            # or allowing SET ROLE; this lets it rotate the runtime password.
+            connection.exec_driver_sql("""
+                GRANT kats_runtime TO katsproperty_owner
+                WITH ADMIN OPTION, INHERIT FALSE, SET FALSE
+            """)
+            update_password = connection.execute(text("""
+                SELECT format('ALTER ROLE %I WITH PASSWORD %L', :role_name, :password)
+            """), {
+                "role_name": role_name,
+                "password": unquote(parsed.password),
+            }).scalar_one()
+            connection.exec_driver_sql(update_password)
+
+            membership = connection.execute(text("""
+                SELECT m.admin_option, m.inherit_option, m.set_option
+                FROM pg_auth_members m
+                JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+                JOIN pg_roles member_role ON member_role.oid = m.member
+                WHERE granted_role.rolname = 'kats_runtime'
+                  AND member_role.rolname = 'katsproperty_owner'
+            """)).one_or_none()
+            if (
+                membership is None
+                or not membership.admin_option
+                or membership.inherit_option
+                or membership.set_option
+            ):
+                raise RuntimeError(
+                    "katsproperty_owner must administer kats_runtime without inheriting or switching into it"
+                )
+
             role_state = connection.execute(text("""
                 SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit,
                        rolreplication, rolbypassrls
