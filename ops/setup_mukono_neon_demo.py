@@ -74,7 +74,7 @@ def validate_runtime_database_url(raw_url):
 
 
 def configure_runtime_role(app):
-    """Create/narrow the app role, grant schema access and test its actual login."""
+    """Grant and verify the restricted app login as the actual migration/table owner."""
     from app.extensions import db
 
     runtime_url = os.environ["KATS_MUKONO_RUNTIME_DATABASE_URL"]
@@ -83,43 +83,59 @@ def configure_runtime_role(app):
 
     with app.app_context():
         with db.engine.begin() as connection:
+            migration_user = connection.execute(
+                text("SELECT current_user")
+            ).scalar_one()
+            if migration_user != "katsproperty_owner":
+                raise RuntimeError(
+                    "Runtime-role grants must be applied through the dedicated table-owner connection"
+                )
+
             exists = connection.execute(
                 text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :name)"),
                 {"name": role_name},
             ).scalar_one()
-            operation = "ALTER ROLE" if exists else "CREATE ROLE"
-            ddl = connection.execute(
-                text("""
+            if not exists:
+                ddl = connection.execute(text("""
                     SELECT format(
-                        :prefix || ' %I WITH LOGIN PASSWORD %L '
+                        'CREATE ROLE %I WITH LOGIN PASSWORD %L '
                         || 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
                         :role_name, :password
                     )
-                """),
-                {
-                    "prefix": operation,
+                """), {
                     "role_name": role_name,
                     "password": unquote(parsed.password),
-                },
-            ).scalar_one()
-            connection.exec_driver_sql(ddl)
-            membership = connection.execute(text("""
-                SELECT m.admin_option, m.inherit_option, m.set_option
-                FROM pg_auth_members m
-                JOIN pg_roles granted_role ON granted_role.oid = m.roleid
-                JOIN pg_roles member_role ON member_role.oid = m.member
-                WHERE granted_role.rolname = 'kats_runtime'
-                  AND member_role.rolname = current_user
-            """)).one_or_none()
-            if (
-                membership is None
-                or not membership.admin_option
-                or membership.inherit_option
-                or membership.set_option
+                }).scalar_one()
+                connection.exec_driver_sql(ddl)
+
+            role_state = connection.execute(text("""
+                SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit,
+                       rolreplication, rolbypassrls
+                FROM pg_roles WHERE rolname = :name
+            """), {"name": role_name}).one_or_none()
+            if role_state is None or (
+                not role_state.rolcanlogin
+                or role_state.rolsuper
+                or role_state.rolcreatedb
+                or role_state.rolcreaterole
+                or role_state.rolinherit
+                or role_state.rolreplication
+                or role_state.rolbypassrls
             ):
                 raise RuntimeError(
-                    "The migration owner must have non-inheriting ADMIN OPTION on kats_runtime"
+                    "kats_runtime must be LOGIN, NOINHERIT, NOSUPERUSER, "
+                    "NOCREATEDB, NOCREATEROLE, NOREPLICATION and NOBYPASSRLS"
                 )
+
+            memberships = connection.execute(text("""
+                SELECT count(*)
+                FROM pg_auth_members m
+                JOIN pg_roles member_role ON member_role.oid = m.member
+                WHERE member_role.rolname = :name
+            """), {"name": role_name}).scalar_one()
+            if memberships:
+                raise RuntimeError("kats_runtime must not inherit or switch into any other role")
+
             connection.exec_driver_sql(
                 "GRANT CONNECT ON DATABASE katsproperty TO kats_runtime"
             )
@@ -132,29 +148,54 @@ def configure_runtime_role(app):
             connection.exec_driver_sql(
                 "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO kats_runtime"
             )
+            connection.exec_driver_sql(
+                "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO kats_runtime"
+            )
             connection.exec_driver_sql("""
-                ALTER DEFAULT PRIVILEGES FOR ROLE katsproperty_owner IN SCHEMA public
+                ALTER DEFAULT PRIVILEGES IN SCHEMA public
                 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kats_runtime
             """)
             connection.exec_driver_sql("""
-                ALTER DEFAULT PRIVILEGES FOR ROLE katsproperty_owner IN SCHEMA public
+                ALTER DEFAULT PRIVILEGES IN SCHEMA public
                 GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO kats_runtime
             """)
-            role_state = connection.execute(text("""
-                SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolinherit,
-                       rolreplication, rolbypassrls
-                FROM pg_roles WHERE rolname = 'kats_runtime'
-            """)).one()
-            if (
-                not role_state.rolcanlogin
-                or role_state.rolsuper
-                or role_state.rolcreatedb
-                or role_state.rolcreaterole
-                or role_state.rolinherit
-                or role_state.rolreplication
-                or role_state.rolbypassrls
-            ):
-                raise RuntimeError("The KATS runtime role did not receive the required restricted flags")
+            connection.exec_driver_sql("""
+                ALTER DEFAULT PRIVILEGES IN SCHEMA public
+                GRANT EXECUTE ON FUNCTIONS TO kats_runtime
+            """)
+
+            missing_table_grants = connection.execute(text("""
+                SELECT count(*)
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+                  AND (
+                    NOT has_table_privilege('kats_runtime', c.oid, 'SELECT')
+                    OR NOT has_table_privilege('kats_runtime', c.oid, 'INSERT')
+                    OR NOT has_table_privilege('kats_runtime', c.oid, 'UPDATE')
+                    OR NOT has_table_privilege('kats_runtime', c.oid, 'DELETE')
+                  )
+            """)).scalar_one()
+            if missing_table_grants:
+                raise RuntimeError(
+                    f"kats_runtime is missing CRUD access to {missing_table_grants} public table(s)"
+                )
+
+            missing_sequence_grants = connection.execute(text("""
+                SELECT count(*)
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND c.relkind = 'S'
+                  AND (
+                    NOT has_sequence_privilege('kats_runtime', c.oid, 'USAGE')
+                    OR NOT has_sequence_privilege('kats_runtime', c.oid, 'SELECT')
+                    OR NOT has_sequence_privilege('kats_runtime', c.oid, 'UPDATE')
+                  )
+            """)).scalar_one()
+            if missing_sequence_grants:
+                raise RuntimeError(
+                    f"kats_runtime is missing sequence access to {missing_sequence_grants} sequence(s)"
+                )
 
     engine = create_engine(
         runtime_url,
@@ -163,18 +204,38 @@ def configure_runtime_role(app):
     )
     try:
         with engine.connect() as connection:
-            current = connection.execute(
-                text("SELECT current_user, current_database()")
-            ).one()
-            if current[0] != role_name or current[1] != "katsproperty":
-                raise RuntimeError("The restricted runtime login resolved to an unexpected identity")
+            current = connection.execute(text("""
+                SELECT current_user, current_database(),
+                       (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS tls
+            """)).one()
+            if current[0] != role_name or current[1] != "katsproperty" or not current[2]:
+                raise RuntimeError(
+                    "Restricted pooled login did not authenticate as kats_runtime over TLS"
+                )
+
+            # FORCE RLS must hide tenant and financial rows without an actor context.
+            protected_tables = (
+                "documents", "tenants", "leases", "invoices", "payments",
+                "maintenance_requests", "notifications", "rent_advances",
+                "bank_statements", "bank_statement_lines", "bank_reconciliation_matches",
+            )
+            for table in protected_tables:
+                quoted = connection.dialect.identifier_preparer.quote(table)
+                visible = connection.execute(
+                    text(f"SELECT count(*) FROM {quoted}")
+                ).scalar_one()
+                if visible:
+                    raise RuntimeError(
+                        f"kats_runtime can see {visible} unscoped row(s) in FORCE-RLS table {table}"
+                    )
     finally:
         engine.dispose()
 
-    print("[PASS] Restricted pooled runtime role created and login tested.")
-    print("[PASS] Runtime role: kats_runtime (NOSUPERUSER, NOBYPASSRLS).")
+    print("[PASS] Restricted pooled runtime role authenticated over verified TLS.")
+    print("[PASS] Runtime role: kats_runtime (NOINHERIT, NOSUPERUSER, NOBYPASSRLS).")
+    print("[PASS] Runtime table/sequence grants and default privileges verified.")
+    print("[PASS] FORCE-RLS tables expose no rows without an authenticated actor context.")
     print("[PASS] Runtime endpoint: " + parsed.hostname)
-
 
 def assert_database_performance_ready(connection):
     """Fail provisioning unless core indexes, trigram search and FORCE RLS exist."""
