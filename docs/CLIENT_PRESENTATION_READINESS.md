@@ -18,7 +18,7 @@
 ## GitHub Actions release gates
 
 - `.github/workflows/verify.yml` runs the frontend, backend/PostgreSQL and Windows regression suites on pull requests to `main`; the Windows matrix is intentionally PR-only to control runner minutes.
-- `.github/workflows/provision-mukono-demo.yml` has a non-provisioning push-validation job. It does not load Neon secrets or connect to the database. Actual migration and demo seeding remain restricted to an explicitly confirmed `workflow_dispatch` against the dedicated Mukono branch.
+- `.github/workflows/provision-mukono-demo.yml` is an operator-only workflow with no push or pull-request trigger. Actual migration and demo seeding remain restricted to an explicitly confirmed `workflow_dispatch` in the protected `mukono-demo` environment against the dedicated Neon child branch.
 - A green build does not imply the restricted Neon runtime login or hosted preview is deployed; those remain separate acceptance gates.
 
 ## Cross-check summary
