@@ -427,16 +427,23 @@ jobs:
             if (-not $uiReady) { throw 'Frontend failed to start alongside existing backend' }
             & python ops/run_windows.py doctor
             if ($LASTEXITCODE -ne 0) { throw 'React proxy did not reach existing Flask' }
-            $uiLog = Get-Content $uiOut -Raw
-            $backendLog = if (Test-Path $apiOut) { Get-Content $apiOut -Raw } else { '' }
-            # Reuse evidence can be emitted by the existing backend terminal
-            # or the attaching frontend terminal. The READY summary is also
-            # authoritative because it labels Flask as "(existing)".
-            $reuseConfirmed = ($uiLog -match '\[reuse\] Existing KATS backend') -or
-              ($backendLog -match '\[reuse\] Existing KATS backend') -or
-              ($uiLog -match '\[READY\].*Flask .*\(existing\)')
-            if ($uiLog -notmatch '\[React\]' -or $uiLog -notmatch '\[READY\]' -or -not $reuseConfirmed) {
-              throw 'Missing React startup logs or explicit existing-backend reuse evidence'
+            # Child stdout is streamed asynchronously into these redirected
+            # log files. Wait for the launcher to flush its READY/reuse lines
+            # instead of sampling immediately after the HTTP doctor request.
+            $logsReady = $false
+            $deadline = (Get-Date).AddSeconds(12)
+            do {
+              $uiLog = if (Test-Path $uiOut) { Get-Content $uiOut -Raw } else { '' }
+              $backendLog = if (Test-Path $apiOut) { Get-Content $apiOut -Raw } else { '' }
+              $reuseConfirmed = ($uiLog -match '\[reuse\] Existing KATS backend') -or
+                ($backendLog -match '\[reuse\] Existing KATS backend') -or
+                ($uiLog -match '\[READY\].*Flask .*\(existing\)')
+              $logsReady = ($uiLog -match '\[React\]') -and
+                ($uiLog -match '\[READY\]') -and $reuseConfirmed
+              if (-not $logsReady) { Start-Sleep -Milliseconds 250 }
+            } while (-not $logsReady -and (Get-Date) -lt $deadline)
+            if (-not $logsReady) {
+              throw 'Missing React startup logs or explicit existing-backend reuse evidence after log flush'
             }
             Write-Host '[PASS] Already-running Flask + newly started React: both endpoints and logs verified.'
           } finally {
