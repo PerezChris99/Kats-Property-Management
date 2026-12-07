@@ -69,3 +69,11 @@ def test_interrupted_first_setup_can_resume_through_safe_bootstrap(monkeypatch,t
     monkeypatch.setattr(pg,"setup",lambda:calls.append("guarded-setup"))
     pg.prepare()
     assert calls==["guarded-setup"]
+
+
+def test_local_postgres_runtime_role_is_noinherit_and_sequence_complete():
+    source=(ROOT/"ops"/"local_postgres_demo.py").read_text(encoding="utf-8")
+    assert "LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE" in source
+    assert "rolcanlogin, rolsuper, rolcreatedb, rolcreaterole" in source
+    assert "rolinherit, rolreplication, rolbypassrls" in source
+    assert "GRANT USAGE,SELECT,UPDATE ON ALL SEQUENCES" in source

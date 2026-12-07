@@ -101,7 +101,7 @@ def admin_bootstrap(values):
                         raise RuntimeError("Existing role "+role+" has other credentials; refusing overwrite") from e
                 else:
                     password=values["OWNER_PASSWORD" if role==OWNER else "RUNTIME_PASSWORD"]
-                    conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}").format(
+                    conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {}").format(
                         sql.Identifier(role),sql.Literal(password)))
             row=conn.execute("SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=%s",(NAME,)).fetchone()
             if row:
@@ -159,7 +159,7 @@ def grants(values):
     with psycopg.connect(**conninfo(values,OWNER)) as conn:
         conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(RUNTIME)))
         conn.execute(sql.SQL("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO {}").format(sql.Identifier(RUNTIME)))
-        conn.execute(sql.SQL("GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(sql.Identifier(RUNTIME)))
+        conn.execute(sql.SQL("GRANT USAGE,SELECT,UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}").format(sql.Identifier(RUNTIME)))
         conn.execute(sql.SQL("REVOKE ALL ON public.kats_demo_marker FROM {}").format(sql.Identifier(RUNTIME)))
         conn.execute(sql.SQL("GRANT SELECT ON public.kats_demo_marker TO {}").format(sql.Identifier(RUNTIME)))
 
@@ -200,8 +200,13 @@ def verify(values):
             "SELECT u.id,t.id FROM users u JOIN tenants t ON t.user_id=u.id "
             "WHERE u.email='tenant01@demo.kats.invalid'").fetchone()
     with psycopg.connect(**conninfo(values,RUNTIME)) as conn:
-        flags=conn.execute("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user").fetchone()
-        if any(flags):raise RuntimeError("Runtime role has unsafe PostgreSQL privileges")
+        flags=conn.execute("""
+            SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
+                   rolinherit, rolreplication, rolbypassrls
+            FROM pg_roles WHERE rolname=current_user
+        """).fetchone()
+        if flags != (True, False, False, False, False, False, False):
+            raise RuntimeError("Runtime role must be LOGIN, NOINHERIT and non-admin/non-bypass")
         for table in ("tenants","leases","invoices","payments","maintenance_requests"):
             if conn.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))).fetchone()[0]:
                 raise RuntimeError("Unscoped runtime can read "+table)
