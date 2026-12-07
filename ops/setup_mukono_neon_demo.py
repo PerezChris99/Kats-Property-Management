@@ -224,6 +224,41 @@ def configure_runtime_role(app):
                     f"kats_runtime is missing sequence access to {missing_sequence_grants} sequence(s)"
                 )
 
+            # Existing grants are not enough: objects created by Alembic during
+            # the next deployment must be usable by the runtime role as well.
+            default_privilege_rows = connection.execute(text("""
+                SELECT d.defaclobjtype AS object_type, acl.privilege_type
+                FROM pg_default_acl d
+                CROSS JOIN LATERAL aclexplode(d.defaclacl) AS acl
+                WHERE d.defaclrole = (
+                    SELECT oid FROM pg_roles WHERE rolname = 'katsproperty_owner'
+                )
+                  AND d.defaclnamespace = 'public'::regnamespace
+                  AND acl.grantee = (
+                    SELECT oid FROM pg_roles WHERE rolname = 'kats_runtime'
+                )
+            """)).all()
+            default_privileges = {}
+            for row in default_privilege_rows:
+                default_privileges.setdefault(row.object_type, set()).add(row.privilege_type)
+            required_defaults = {
+                "r": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+                "S": {"USAGE", "SELECT", "UPDATE"},
+            }
+            missing_defaults = {
+                object_type: sorted(privileges - default_privileges.get(object_type, set()))
+                for object_type, privileges in required_defaults.items()
+                if privileges - default_privileges.get(object_type, set())
+            }
+            if missing_defaults:
+                raise RuntimeError(
+                    "kats_runtime default privileges are incomplete: "
+                    + "; ".join(
+                        f"{object_type}={','.join(privileges)}"
+                        for object_type, privileges in sorted(missing_defaults.items())
+                    )
+                )
+
     engine = create_engine(
         runtime_url,
         poolclass=NullPool,
@@ -320,6 +355,7 @@ def assert_database_performance_ready(connection):
     required_rls = (
         "documents", "tenants", "leases", "invoices", "payments",
         "maintenance_requests", "notifications", "rent_advances",
+        "bank_statements", "bank_statement_lines", "bank_reconciliation_matches",
     )
     policies = {
         row.relname: (row.relrowsecurity, row.relforcerowsecurity)
@@ -329,7 +365,8 @@ def assert_database_performance_ready(connection):
             JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public' AND c.relname IN (
                 'documents', 'tenants', 'leases', 'invoices', 'payments',
-                'maintenance_requests', 'notifications', 'rent_advances'
+                'maintenance_requests', 'notifications', 'rent_advances',
+                'bank_statements', 'bank_statement_lines', 'bank_reconciliation_matches'
             )
         """))
     }
