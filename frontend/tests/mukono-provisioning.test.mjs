@@ -9,11 +9,17 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   const script = read('../ops/setup_mukono_neon_demo.py');
   const seed = read('../ops/seed_mukono_demo.py');
   assert.ok(workflow.includes('workflow_dispatch:'));
-  assert.equal(workflow.includes('push:'), false);
-  assert.equal(workflow.includes('workflow-guard:'), false);
+  assert.ok(workflow.includes('push:'));
+  assert.ok(workflow.includes('push-guard:'));
+  assert.ok(workflow.includes('dispatch-guard:'));
+  assert.ok(workflow.includes("github.event_name == 'push'"));
+  assert.ok(workflow.includes('Push validation only. No Neon credentials are loaded'));
   assert.ok(workflow.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_target"));
   assert.ok(workflow.includes('MUKONO-DEMO-BRANCH'));
   assert.ok(workflow.includes('environment: mukono-demo'));
+  assert.ok(workflow.includes('PUBLIC_APP_URL: https://mukono-login-check.kats.invalid'));
+  assert.ok(workflow.includes('CORS_ORIGINS: https://mukono-login-check.kats.invalid'));
+  assert.ok(workflow.includes('COOKIE_SECURE: "true"'));
   assert.ok(workflow.includes('secrets.KATS_MUKONO_DATABASE_URL'));
   assert.ok(workflow.includes('secrets.KATS_MUKONO_RUNTIME_DATABASE_URL'));
   assert.ok(workflow.includes('secrets.KATS_MUKONO_DEMO_PASSWORD'));
@@ -27,21 +33,22 @@ test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch o
   assert.ok(script.includes('refs/heads/perez'));
   assert.ok(script.includes('KATS_MUKONO_RUNTIME_DATABASE_URL'));
   assert.ok(script.includes('NOBYPASSRLS'));
-  assert.ok(script.includes('non-inheriting ADMIN OPTION'));
+  assert.ok(script.includes('GRANT kats_runtime TO katsproperty_owner'));
+  assert.ok(script.includes('WITH ADMIN OPTION, INHERIT FALSE, SET FALSE'));
   assert.ok(script.includes('membership.admin_option'));
-  assert.ok(seed.includes('BRANCH_ID = "br-fancy-field-bcowfi2x"'));
+  assert.ok(seed.includes('BRANCH_ID = "br-aged-art-bc5duvy4"'));
   assert.ok(seed.includes('KATS_MUKONO_DEMO_SEED'));
   assert.ok(seed.includes('parsed.username != "katsproperty_owner"'));
 });
 
 test('runtime role must be least-privilege and authenticate on the dedicated pooled endpoint', () => {
   const script = read('../ops/setup_mukono_neon_demo.py');
-  assert.ok(script.includes('ep-shy-violet-bc0wjfcy-pooler.c-16.us-east-1.aws.neon.tech'));
+  assert.ok(script.includes('ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech'));
   for (const flag of ['NOSUPERUSER','NOCREATEDB','NOCREATEROLE','NOINHERIT','NOREPLICATION','NOBYPASSRLS']) {
     assert.ok(script.includes(flag), 'missing runtime restriction: ' + flag);
   }
-  assert.ok(script.includes('SELECT current_user, current_database()'));
-  assert.ok(script.includes('Restricted pooled runtime role created and login tested'));
+  assert.ok(script.includes('SELECT current_user, current_database(),'));
+  assert.ok(script.includes('Restricted pooled runtime role authenticated over verified TLS'));
 });
 
 test('database verifier checks tenant links, reconciled invoices and double-entry control totals', () => {
