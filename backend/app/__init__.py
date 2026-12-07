@@ -181,12 +181,14 @@ def create_app(test_config=None):
                                 FROM pg_class c
                                 JOIN pg_namespace n ON n.oid = c.relnamespace
                                 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+                                  AND c.relname <> 'kats_demo_marker'
                             ) AS table_count,
                             (
                                 SELECT count(*)
                                 FROM pg_class c
                                 JOIN pg_namespace n ON n.oid = c.relnamespace
                                 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+                                  AND c.relname <> 'kats_demo_marker'
                                   AND (
                                     NOT has_table_privilege(current_user, c.oid, 'SELECT')
                                     OR NOT has_table_privilege(current_user, c.oid, 'INSERT')

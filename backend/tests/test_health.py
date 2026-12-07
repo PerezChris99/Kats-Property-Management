@@ -46,3 +46,11 @@ def test_postgres_readiness_rejects_missing_runtime_grants_and_unsafe_roles():
         assert not _postgres_readiness_row_is_valid(invalid), key
 
     assert not _postgres_readiness_row_is_valid(None)
+
+
+def test_postgres_readiness_excludes_only_the_read_only_local_demo_marker():
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "app" / "__init__.py").read_text(encoding="utf-8")
+    assert source.count("c.relname <> 'kats_demo_marker'") == 2
+    assert "has_table_privilege(current_user, c.oid, 'SELECT')" in source
+    assert "has_table_privilege(current_user, c.oid, 'DELETE')" in source
