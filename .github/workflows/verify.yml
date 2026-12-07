@@ -427,9 +427,16 @@ jobs:
             if (-not $uiReady) { throw 'Frontend failed to start alongside existing backend' }
             & python ops/run_windows.py doctor
             if ($LASTEXITCODE -ne 0) { throw 'React proxy did not reach existing Flask' }
-            $log = Get-Content $uiOut -Raw
-            if ($log -notmatch '\[reuse\] Existing KATS backend' -or $log -notmatch '\[React\]' -or $log -notmatch '\[READY\]') {
-              throw 'Missing React startup logs or existing-backend reuse acknowledgement'
+            $uiLog = Get-Content $uiOut -Raw
+            $backendLog = if (Test-Path $apiOut) { Get-Content $apiOut -Raw } else { '' }
+            # Reuse evidence can be emitted by the existing backend terminal
+            # or the attaching frontend terminal. The READY summary is also
+            # authoritative because it labels Flask as "(existing)".
+            $reuseConfirmed = ($uiLog -match '\[reuse\] Existing KATS backend') -or
+              ($backendLog -match '\[reuse\] Existing KATS backend') -or
+              ($uiLog -match '\[READY\].*Flask .*\(existing\)')
+            if ($uiLog -notmatch '\[React\]' -or $uiLog -notmatch '\[READY\]' -or -not $reuseConfirmed) {
+              throw 'Missing React startup logs or explicit existing-backend reuse evidence'
             }
             Write-Host '[PASS] Already-running Flask + newly started React: both endpoints and logs verified.'
           } finally {
