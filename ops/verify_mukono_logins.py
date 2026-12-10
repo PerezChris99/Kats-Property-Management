@@ -95,12 +95,15 @@ def verify() -> dict:
 
     with app.app_context():
         with db.engine.connect() as connection:
+            # verify() validated sslmode=verify-full above; a successful
+            # libpq connection proves certificate and hostname verification.
+            # pg_stat_ssl may describe Neon proxy-to-backend transport instead
+            # of the client TLS session and is not a reliable client TLS check.
             identity = connection.execute(text("""
-                SELECT current_user, current_database(),
-                       (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid())
+                SELECT current_user, current_database()
             """)).one()
-            require(identity[0] == "kats_runtime" and identity[1] == "katsproperty" and identity[2],
-                    "application DB connection is not kats_runtime over TLS")
+            require(identity[0] == "kats_runtime" and identity[1] == "katsproperty",
+                    "application DB connection is not kats_runtime on katsproperty")
             for table in PROTECTED:
                 visible = connection.execute(text(f'SELECT count(*) FROM "{table}"')).scalar_one()
                 require(visible == 0, f"unscoped runtime query exposed {visible} {table} row(s)")

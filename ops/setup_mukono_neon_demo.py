@@ -109,13 +109,33 @@ def configure_runtime_role(app):
                 }).scalar_one()
                 connection.exec_driver_sql(ddl)
 
-            # The migration owner is the table owner. Give it role-management
-            # authority on kats_runtime without inheriting runtime data access
-            # or allowing SET ROLE; this lets it rotate the runtime password.
-            connection.exec_driver_sql("""
-                GRANT kats_runtime TO katsproperty_owner
-                WITH ADMIN OPTION, INHERIT FALSE, SET FALSE
-            """)
+            # Neon may already have granted katsproperty_owner ADMIN OPTION on
+            # kats_runtime. Re-granting that same membership to the current user
+            # is rejected by PostgreSQL ("ADMIN option cannot be granted back to
+            # your own grantor"). Preserve a valid existing membership; create it
+            # only when it is absent.
+            existing_membership = connection.execute(text("""
+                SELECT m.admin_option, m.inherit_option, m.set_option
+                FROM pg_auth_members m
+                JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+                JOIN pg_roles member_role ON member_role.oid = m.member
+                WHERE granted_role.rolname = 'kats_runtime'
+                  AND member_role.rolname = 'katsproperty_owner'
+            """)).one_or_none()
+            if existing_membership is None:
+                connection.exec_driver_sql("""
+                    GRANT kats_runtime TO katsproperty_owner
+                    WITH ADMIN OPTION, INHERIT FALSE, SET FALSE
+                """)
+            elif (
+                not existing_membership.admin_option
+                or existing_membership.inherit_option
+                or existing_membership.set_option
+            ):
+                raise RuntimeError(
+                    "Existing katsproperty_owner membership on kats_runtime "
+                    "must have ADMIN OPTION, INHERIT FALSE and SET FALSE"
+                )
             update_password = connection.execute(text("""
                 SELECT format('ALTER ROLE %I WITH PASSWORD %L', :role_name, :password)
             """), {
@@ -266,13 +286,17 @@ def configure_runtime_role(app):
     )
     try:
         with engine.connect() as connection:
+            # The URL was validated with sslmode=verify-full and this successful
+            # libpq connection therefore completed certificate and hostname
+            # verification. pg_stat_ssl can report false behind Neon proxying
+            # because it reflects the backend hop, not the client TLS session.
             current = connection.execute(text("""
-                SELECT current_user, current_database(),
-                       (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS tls
+                SELECT current_user, current_database()
             """)).one()
-            if current[0] != role_name or current[1] != "katsproperty" or not current[2]:
+            if current[0] != role_name or current[1] != "katsproperty":
                 raise RuntimeError(
-                    "Restricted pooled login did not authenticate as kats_runtime over TLS"
+                    "Restricted pooled login did not authenticate as kats_runtime "
+                    "on the approved database using the verified TLS URL"
                 )
 
             # FORCE RLS must hide tenant and financial rows without an actor context.
