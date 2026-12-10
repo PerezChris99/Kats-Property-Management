@@ -261,7 +261,7 @@ def write_credentials(rows):
 
 def create_account(hasher, credentials, role, full_name, email, password):
     if len(password) < 16:
-        raise RuntimeError("Shared synthetic demo password is too short")
+        raise RuntimeError("Synthetic demo account password is too short")
     user = User(
         full_name=full_name,
         email=email,
