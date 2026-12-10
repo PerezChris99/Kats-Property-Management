@@ -104,16 +104,15 @@ function DataCell({ column, value }) {
 }
 // Public demos use only synthetic records. The shared password is an
 // intentionally public TEST credential, never an administrator secret.
-const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true' &&
-  typeof import.meta.env.VITE_KATS_DEMO_PASSWORD === 'string' &&
-  import.meta.env.VITE_KATS_DEMO_PASSWORD.length >= 12 &&
-  !import.meta.env.VITE_KATS_DEMO_PASSWORD.startsWith('REPLACE');
+// Temporary client-review credentials. They are intentionally public and
+// work only with the synthetic Mukono demo accounts while the review flag is on.
+const PUBLIC_DEMO_PASSWORDS = Object.freeze({
+  landlord: 'katslandlord@2026xx',
+  tenant: 'katstenant@2026xx'
+});
+const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true';
 const PUBLIC_DEMO_ACCOUNTS = [
   { email: 'owner@demo.mukono.kats.invalid', name: 'Demo Landlord — Grace Namatovu', role: 'OWNER' },
-  { email: 'superadmin@demo.mukono.kats.invalid', name: 'Demo Super Admin — Peter Waiswa', role: 'SUPER_ADMIN' },
-  { email: 'manager@demo.mukono.kats.invalid', name: 'Demo Property Manager — Brian Ssemakula', role: 'MANAGER' },
-  { email: 'accountant@demo.mukono.kats.invalid', name: 'Demo Accountant — Esther Nakato', role: 'ACCOUNTANT' },
-  { email: 'caretaker@demo.mukono.kats.invalid', name: 'Demo Caretaker — Isaac Mugisha', role: 'CARETAKER' },
   ...Array.from({ length: 100 }, (_, i) => {
     const number = i + 1;
     const givenNames = ['Sarah', 'Brian', 'Esther', 'Isaac', 'Ruth', 'Daniel', 'Mariam', 'Paul', 'Grace', 'Peter'];
@@ -265,8 +264,11 @@ function Login({ onSuccess }) {
           <summary>Demo logins · {PUBLIC_DEMO_ACCOUNTS.length} synthetic accounts</summary>
         <span className="pm-public-demo-label">MUKONO DISTRICT DEMO · SYNTHETIC RECORDS</span>
         <h2>Choose a workspace</h2>
-        <p className="pm-demo-context">Choose any staff or tenant identity. The shared test password fills automatically; sign-in still goes through the normal secure login endpoint.</p>
-        <div className="pm-demo-shared-password"><span>Public demo password</span><code>{import.meta.env.VITE_KATS_DEMO_PASSWORD}</code></div>
+        <p className="pm-demo-context">Choose a landlord or tenant identity. Its temporary test password fills automatically; sign-in still uses the normal secure login endpoint.</p>
+        <div className="pm-demo-shared-password">
+          <div><span>Landlord password</span><code>{PUBLIC_DEMO_PASSWORDS.landlord}</code></div>
+          <div><span>Tenant password</span><code>{PUBLIC_DEMO_PASSWORDS.tenant}</code></div>
+        </div>
         <label className="pm-demo-search-label" htmlFor="pm-public-demo-search">Find a demo account</label>
         <input id="pm-public-demo-search" className="pm-demo-search" type="search" value={demoSearch}
           onChange={event => setDemoSearch(event.target.value)} placeholder="Search by name, email or role…" autoComplete="off"/>
@@ -275,12 +277,17 @@ function Login({ onSuccess }) {
             (account.name + ' ' + account.email + ' ' + account.role)
               .toLowerCase().includes(demoSearch.trim().toLowerCase())
           ).map(account => <button key={account.email} type="button" className="pm-public-demo-choice"
-            onClick={() => { setEmail(account.email); setPassword(import.meta.env.VITE_KATS_DEMO_PASSWORD); setMfaCode(''); setError(''); }}>
+            onClick={() => {
+              setEmail(account.email);
+              setPassword(account.role === 'OWNER' ? PUBLIC_DEMO_PASSWORDS.landlord : PUBLIC_DEMO_PASSWORDS.tenant);
+              setMfaCode('');
+              setError('');
+            }}>
             <span><strong>{account.name}</strong><small>{account.email}</small></span>
             <span className="pm-demo-choice-meta"><b>{account.role}</b><span className="pm-demo-action">Use account <ArrowRight size={13} aria-hidden="true"/></span></span>
           </button>)}
         </div>
-        <p className="pm-demo-disclaimer">These credentials are intentionally public and are for synthetic demo records only. All changes affect the shared demonstration dataset, never real Kats Properties tenants or payments.</p>
+        <p className="pm-demo-disclaimer">Temporary review access only. These public credentials work with fictional demo records, not real Kats Properties tenants or payments. Remove the demo switch and this panel before official launch.</p>
         </details>
       </aside>}</div></main>;
 }
