@@ -460,7 +460,7 @@ def main():
         db.session.remove()
 
     # The existing seeder independently validates its exact project, branch,
-    # host, database, TLS, shared password and disabled financial providers.
+    # host, database, TLS, role-specific demo passwords and disabled financial providers.
     from seed_mukono_demo import seed
     seed()
 
