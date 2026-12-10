@@ -104,9 +104,16 @@ def validate_target_environment(environ=None):
     for provider in ("MTN_MOMO_ENABLED", "AIRTEL_MONEY_ENABLED", "EFRIS_ENABLED"):
         if env.get(provider, "false").lower() == "true":
             raise RuntimeError("Synthetic demo seeding cannot enable live financial providers")
-    shared_password = env.get("KATS_MUKONO_DEMO_PASSWORD", "")
-    if len(shared_password) < 16 or shared_password.startswith(("REPLACE", "development")):
-        raise RuntimeError("A 16+ character synthetic public demo password is required")
+    passwords = {
+        "landlord": env.get("KATS_MUKONO_LANDLORD_PASSWORD", ""),
+        "staff": env.get("KATS_MUKONO_STAFF_PASSWORD", ""),
+        "tenant": env.get("KATS_MUKONO_TENANT_PASSWORD", ""),
+    }
+    for account_group, password in passwords.items():
+        if len(password) < 16 or password.startswith(("REPLACE", "development")):
+            raise RuntimeError(
+                f"A 16+ character synthetic {account_group} demo password is required"
+            )
     return parsed
 
 
@@ -276,7 +283,9 @@ def seed():
 
     with app.app_context(), trusted_worker_scope():
         ensure_schema()
-        demo_password = os.environ["KATS_MUKONO_DEMO_PASSWORD"]
+        landlord_password = os.environ["KATS_MUKONO_LANDLORD_PASSWORD"]
+        staff_password = os.environ["KATS_MUKONO_STAFF_PASSWORD"]
+        tenant_password = os.environ["KATS_MUKONO_TENANT_PASSWORD"]
         if existing_seed_state():
             print(
                 "[MUKONO] Complete 105-account dataset already exists. "
@@ -290,9 +299,10 @@ def seed():
         owner = None
         staff_users = {}
         for role, name, local_part in STAFF:
+            account_password = landlord_password if role == "OWNER" else staff_password
             user = create_account(
                 hasher, credentials, role, name,
-                f"{local_part}@{EMAIL_DOMAIN}", demo_password,
+                f"{local_part}@{EMAIL_DOMAIN}", account_password,
             )
             staff_users[role] = user
             if role == "OWNER":
@@ -371,7 +381,7 @@ def seed():
             ]
             name = make_tenant_name(index)
             email = email_for_tenant(index)
-            user = create_account(hasher, credentials, "TENANT", name, email, demo_password)
+            user = create_account(hasher, credentials, "TENANT", name, email, tenant_password)
 
             tenant = Tenant(
                 user_id=user.id,
