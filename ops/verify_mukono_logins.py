@@ -30,7 +30,29 @@ TENANTS = tuple(
     (f"tenant{index:03d}@demo.mukono.kats.invalid", "TENANT")
     for index in range(1, 101)
 )
-PASSWORD = os.getenv("KATS_MUKONO_DEMO_PASSWORD", "")
+PASSWORDS = {
+    "OWNER": os.getenv("KATS_MUKONO_LANDLORD_PASSWORD", ""),
+    "TENANT": os.getenv("KATS_MUKONO_TENANT_PASSWORD", ""),
+    # Existing staff accounts retain the original shared seed password
+    # during this landlord/tenant-only reset. A fresh seed uses the new staff
+    # password automatically when no separate verification password is set.
+    "SUPER_ADMIN": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
+    "MANAGER": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
+    "ACCOUNTANT": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
+    "CARETAKER": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
+}
 ORIGIN = os.getenv("PUBLIC_APP_URL", "").rstrip("/")
 PROTECTED = (
     "documents", "tenants", "leases", "invoices", "payments",
@@ -50,7 +72,10 @@ def verify() -> dict:
     db_parsed = urlparse(db_url)
     require(parsed.scheme == "https" and bool(parsed.hostname),
             "PUBLIC_APP_URL must be the exact HTTPS preview origin")
-    require(PASSWORD and len(PASSWORD) >= 16, "synthetic demo password is missing")
+    require(
+        all(value and len(value) >= 16 for value in PASSWORDS.values()),
+        "one or more role-specific synthetic demo passwords are missing",
+    )
     require(
         db_parsed.scheme in ("postgresql", "postgresql+psycopg")
         and db_parsed.username == "kats_runtime"
@@ -100,10 +125,12 @@ def verify() -> dict:
             require(account.is_active and not account.mfa_enabled,
                     "a seeded public preview account is inactive or unexpectedly MFA-gated")
             try:
-                valid_hash = password_hasher.verify(account.password_hash, PASSWORD)
+                valid_hash = password_hasher.verify(
+                    account.password_hash, PASSWORDS[account.role]
+                )
             except (VerifyMismatchError, VerificationError):
                 valid_hash = False
-            require(valid_hash, "shared public password does not match " + account.email)
+            require(valid_hash, "role-specific public password does not match " + account.email)
 
     report = {
         "verified": True,
@@ -118,7 +145,7 @@ def verify() -> dict:
         client = app.test_client()
         response = client.post(
             "/api/v1/auth/login",
-            json={"email": email, "password": PASSWORD},
+            json={"email": email, "password": PASSWORDS[expected_role]},
             headers={"Origin": ORIGIN},
             base_url=ORIGIN,
         )
