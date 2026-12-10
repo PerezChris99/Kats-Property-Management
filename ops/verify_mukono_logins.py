@@ -33,10 +33,25 @@ TENANTS = tuple(
 PASSWORDS = {
     "OWNER": os.getenv("KATS_MUKONO_LANDLORD_PASSWORD", ""),
     "TENANT": os.getenv("KATS_MUKONO_TENANT_PASSWORD", ""),
-    "SUPER_ADMIN": os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
-    "MANAGER": os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
-    "ACCOUNTANT": os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
-    "CARETAKER": os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    # Existing staff accounts retain the original shared seed password
+    # during this landlord/tenant-only reset. A fresh seed uses the new staff
+    # password automatically when no separate verification password is set.
+    "SUPER_ADMIN": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
+    "MANAGER": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
+    "ACCOUNTANT": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
+    "CARETAKER": os.getenv(
+        "KATS_MUKONO_STAFF_VERIFY_PASSWORD",
+        os.getenv("KATS_MUKONO_STAFF_PASSWORD", ""),
+    ),
 }
 ORIGIN = os.getenv("PUBLIC_APP_URL", "").rstrip("/")
 PROTECTED = (
