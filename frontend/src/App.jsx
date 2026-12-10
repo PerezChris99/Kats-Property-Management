@@ -102,8 +102,8 @@ function DataCell({ column, value }) {
     }
     return <>{formats(column, value)}</>;
 }
-// Public demos use only synthetic records. The shared password is an
-// intentionally public TEST credential, never an administrator secret.
+// Public demos use only synthetic records. Role-specific passwords are
+// intentionally public TEST credentials, never production account secrets.
 // Temporary client-review credentials. They are intentionally public and
 // work only with the synthetic Mukono demo accounts while the review flag is on.
 const PUBLIC_DEMO_PASSWORDS = Object.freeze({
