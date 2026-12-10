@@ -42,16 +42,38 @@ def create_app(test_config=None):
     app.config.from_object(Config)
     if test_config is not None:
         app.config.update(test_config)
-    if str(app.config.get("SQLALCHEMY_DATABASE_URI", "")).startswith("postgresql"):
-        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    database_url = str(app.config.get("SQLALCHEMY_DATABASE_URI", ""))
+    if database_url.startswith("postgresql"):
+        parsed_database_url = urlparse(database_url)
+        is_transaction_pooler = bool(
+            parsed_database_url.hostname
+            and "-pooler." in parsed_database_url.hostname
+        )
+        engine_options = {
             **app.config.get("SQLALCHEMY_ENGINE_OPTIONS", {}),
             "pool_size": int(os.getenv("DB_POOL_SIZE", "5")),
             "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "2")),
             "pool_timeout": int(os.getenv("DB_POOL_TIMEOUT", "10")),
             "pool_recycle": int(os.getenv("DB_POOL_RECYCLE", "1800")),
             "pool_use_lifo": True,
-            "connect_args": {"options": "-c statement_timeout=15000 -c lock_timeout=3500 -c idle_in_transaction_session_timeout=30000 -c application_name=kats-api"}
         }
+        connect_args = dict(engine_options.get("connect_args", {}))
+        if is_transaction_pooler:
+            # Neon transaction-pooler endpoints reject libpq's startup
+            # "options" parameter (including statement_timeout/lock_timeout).
+            # Keep other explicit driver arguments, but never send that option.
+            connect_args.pop("options", None)
+        else:
+            connect_args["options"] = (
+                "-c statement_timeout=15000 -c lock_timeout=3500 "
+                "-c idle_in_transaction_session_timeout=30000 "
+                "-c application_name=kats-api"
+            )
+        if connect_args:
+            engine_options["connect_args"] = connect_args
+        else:
+            engine_options.pop("connect_args", None)
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_options
     if os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true":
         # Trust exactly one hop; the frontend proxy MUST overwrite, not append,
         # externally supplied X-Forwarded-For and X-Forwarded-Proto values.

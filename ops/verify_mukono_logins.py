@@ -164,7 +164,7 @@ def verify() -> dict:
                 f"authenticated cookie session did not persist for {email}")
         report["login_roles"][expected_role + ":" + email.split("@", 1)[0]] = "PASS"
 
-        if expected_role in ("OWNER", "SUPER_ADMIN", "MANAGER", "ACCOUNTANT", "CARETAKER"):
+        if expected_role in ("OWNER", "SUPER_ADMIN", "MANAGER", "ACCOUNTANT"):
             dashboard = client.get("/api/v1/dashboard", base_url=ORIGIN)
             require(dashboard.status_code == 200, f"{expected_role} cannot open staff dashboard")
             data = dashboard.get_json()
@@ -188,6 +188,30 @@ def verify() -> dict:
                     require(result.get_json().get("total") == expected_total,
                             f"owner sees an unexpected {label} count")
                     report["staff_data"][label] = expected_total
+        elif expected_role == "CARETAKER":
+            # Caretakers must use their assignment-scoped portal, never the
+            # portfolio-wide dashboard intended for financial/management roles.
+            dashboard = client.get("/api/v1/caretaker/dashboard", base_url=ORIGIN)
+            require(dashboard.status_code == 200,
+                    "CARETAKER cannot open the assigned-work dashboard")
+            data = dashboard.get_json()
+            require(data.get("assigned_rooms") == 120,
+                    "CARETAKER dashboard does not expose exactly its 120 assigned rooms")
+            require(data.get("open_maintenance") == 25,
+                    "CARETAKER dashboard does not expose the 25 assigned maintenance requests")
+            rooms = client.get("/api/v1/caretaker/rooms", base_url=ORIGIN)
+            require(rooms.status_code == 200 and rooms.get_json().get("total") == 120,
+                    "CARETAKER cannot list exactly its 120 assigned rooms")
+            maintenance = client.get("/api/v1/caretaker/maintenance", base_url=ORIGIN)
+            require(
+                maintenance.status_code == 200 and maintenance.get_json().get("total") == 25,
+                "CARETAKER cannot list the 25 maintenance requests for assigned rooms",
+            )
+            denied = client.get("/api/v1/dashboard", base_url=ORIGIN)
+            require(denied.status_code == 403,
+                    "CARETAKER gained access to the portfolio-wide staff dashboard")
+            report["staff_data"]["caretaker_assigned_rooms"] = 120
+            report["staff_data"]["caretaker_open_maintenance"] = 25
         else:
             lease = client.get("/api/v1/tenant/lease", base_url=ORIGIN)
             require(lease.status_code == 200 and lease.get_json().get("lease"),

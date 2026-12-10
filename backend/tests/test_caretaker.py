@@ -35,6 +35,10 @@ def test_caretaker_only_sees_assigned_rooms_and_cannot_approve_cash(app):
     assignment_id = assignment.json["assignment"]["id"]
     assert caretaker_client.get("/api/v1/caretaker/rooms").json["total"] == 1
     assert other_client.get("/api/v1/caretaker/rooms").json["total"] == 0
+    caretaker_dashboard = caretaker_client.get("/api/v1/caretaker/dashboard")
+    assert caretaker_dashboard.status_code == 200, caretaker_dashboard.json
+    assert caretaker_dashboard.json["assigned_rooms"] == 1
+    assert caretaker_client.get("/api/v1/dashboard").status_code == 403
     assert caretaker_client.get("/api/v1/rooms").status_code == 403
     assert owner_client.get("/api/v1/caretaker/rooms").status_code == 403
 
