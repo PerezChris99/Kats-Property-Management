@@ -101,7 +101,7 @@ def configure_runtime_role(app):
                     SELECT format(
                         'CREATE ROLE %I WITH LOGIN PASSWORD %L '
                         || 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
-                        :role_name, :password
+                        CAST(:role_name AS text), CAST(:password AS text)
                     )
                 """), {
                     "role_name": role_name,
@@ -137,7 +137,7 @@ def configure_runtime_role(app):
                     "must have ADMIN OPTION, INHERIT FALSE and SET FALSE"
                 )
             update_password = connection.execute(text("""
-                SELECT format('ALTER ROLE %I WITH PASSWORD %L', :role_name, :password)
+                SELECT format('ALTER ROLE %I WITH PASSWORD %L', CAST(:role_name AS text), CAST(:password AS text))
             """), {
                 "role_name": role_name,
                 "password": unquote(parsed.password),
