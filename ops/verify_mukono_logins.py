@@ -125,8 +125,8 @@ def verify() -> dict:
         require({user.email for user in seeded_users} == expected_emails,
                 "seeded account email set does not match the 5 staff + 100 tenant selector")
         for account in seeded_users:
-            require(account.is_active and not account.mfa_enabled,
-                    "a seeded public preview account is inactive or unexpectedly MFA-gated")
+            require(account.is_active,
+                    "a seeded public preview account is inactive")
             try:
                 valid_hash = password_hasher.verify(
                     account.password_hash, PASSWORDS[account.role]

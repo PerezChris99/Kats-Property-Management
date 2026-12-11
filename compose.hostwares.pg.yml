@@ -11,7 +11,6 @@ x-app-environment: &app-environment
   DATABASE_URL: ${DATABASE_URL:?Required private PostgreSQL URL}
   SECRET_KEY: ${SECRET_KEY:?Required independent secret}
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Required independent JWT secret}
-  MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Required Fernet key}
   KATS_TASK_MODE: inline
   RATELIMIT_STORAGE_URI: katsdb://
   COOKIE_SECURE: "true"

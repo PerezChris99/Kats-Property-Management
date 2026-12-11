@@ -64,7 +64,7 @@ Every category can run independently:
 | Frontend build | tests\test-build.bat | React build (includes its checks and unit tests) |
 | Backend full | tests\test-backend.bat | Entire Python pytest suite |
 | API tests | tests\test-api.bat | Authorization, sessions, permissions and workflow contracts |
-| Security | tests\test-security.bat | Secret scan, abuse controls, MFA, authorization, account recovery |
+| Security | tests\test-security.bat | Secret scan, abuse controls, password-only login, authorization, account recovery |
 | PostgreSQL | tests\test-database.bat | Migration roundtrip, immutable ledger, concurrency, restricted-role RLS |
 | Migrations | tests\test-migrations.bat | PostgreSQL upgrade/downgrade/upgrade alone |
 | Performance regression | tests\test-performance.bat | Batched rent and maintenance query-count budgets |

@@ -18,7 +18,7 @@ The owner must approve this checklist based on evidence; source code alone does 
 - [ ] Recurring preventive-maintenance plans generate exactly one actionable task per due date under worker failure/retry, with caretaker visibility, pause/retire tests and contractor handoff.
 - [ ] Mobile performance and accessibility verified at 360px, on mid-range Android and an iPhone.
 - [ ] In-app owner and tenant notification sounds enabled by explicit interaction, mute preserved, new unread event displayed, no replay on login, privacy boundaries and offline/PWA reconnect verified on actual devices.
-- [ ] All privileged accounts enrolled and recovered with MFA, securely protected encryption key and human-approved recovery process.
+- [ ] Password-only sign-in, Argon2id password storage, login rate limits, secure cookies/CSRF, session revocation and account recovery are verified for every role.
 - [ ] Data protection requests independently fulfilled; privacy counsel/PDPO registration or applicability reviewed.
 - [ ] Private S3 versioning + ClamAV tested against real storage; corrupted, oversize and infected content stays inaccessible.
 - [ ] Load, dependency scanning, auth attacks, file-upload attacks and authorization tests show no outstanding critical/high/medium risk.

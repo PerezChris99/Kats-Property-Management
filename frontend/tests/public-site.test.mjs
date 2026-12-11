@@ -106,10 +106,15 @@ test('legal pages have publication precedence and avoid claims of certification'
   assert.ok(ui.includes('lawContext.sources.map'));
   assert.ok(ui.includes('published ?'));
 });
-test('sign in still uses backend login and MFA without nonfunctional social sign-in buttons', () => {
+test('sign in uses password-only backend login without nonfunctional social sign-in buttons', () => {
   const app = read('src/App.jsx');
+  const modules = read('src/Modules.jsx');
+  assert.equal(modules.includes('auth/mfa/'), false);
+  assert.equal(modules.includes('Authenticator code'), false);
   assert.ok(app.includes("api('auth/login'"));
-  assert.ok(app.includes('mfa_code: mfaCode'));
+  assert.ok(app.includes('body: JSON.stringify({ email, password })'));
+  assert.equal(app.includes('mfa_code'), false);
+  assert.equal(app.includes('mfaCode'), false);
   assert.ok(app.includes('onSuccess(payload.user)'));
   assert.ok(app.includes("navigate('/dashboard')"));
   assert.equal(app.includes('Sign in with Google'), false);
@@ -362,7 +367,7 @@ test('request access and sign in retain every form control while removing oversi
   assert.ok(app.includes('pm-login-card'));
   assert.ok(app.includes('pm-local-demo-pane'));
   assert.ok(app.includes('pm-public-demo-pane'));
-  assert.ok(app.includes('mfaCode'));
+  assert.equal(app.includes('mfaCode'), false);
   assert.ok(css.includes('min-height:calc(100svh - 76px)'));
   assert.ok(css.includes('.kats-public .pm-request-page .pm-fields'));
   assert.ok(css.includes('.kats-public .pm-login-card form'));

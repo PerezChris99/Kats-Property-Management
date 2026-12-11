@@ -150,9 +150,6 @@ def test_read_only_authenticated_role_portals(page, role):
     page.goto(BASE + "/login")
     page.get_by_label("Email address", exact=True).fill(email)
     page.get_by_label("Password", exact=True).fill(password)
-    code = os.environ.get(f"KATS_E2E_{role}_TOTP")
-    if code:
-        page.get_by_label("Authenticator code (if enabled)").fill(code)
     page.get_by_role("button", name="Sign in securely").click()
     expect(page).to_have_url(re.compile(r"/dashboard$"), timeout=15000)
     expect(page.locator("main.portal-content")).to_be_visible()

@@ -510,7 +510,7 @@ def backend():
         modules = ("flask", "flask_sqlalchemy", "flask_migrate",
                    "flask_jwt_extended", "flask_cors", "flask_limiter",
                    "argon2", "psycopg", "redis", "celery", "boto3", "httpx",
-                   "reportlab", "xlsxwriter", "cryptography")
+                   "reportlab", "xlsxwriter")
         check = subprocess.run(
             [str(python), "-c",
              "import importlib.util,sys; sys.exit(not all("
@@ -835,8 +835,7 @@ def launch(mode):
                     "-A", "app.tasks.celery_app", "beat", "--loglevel=info",
                     "--schedule", str(STATE / "celerybeat-schedule")],
                     cwd=BACK, env=runtime, flags=flags))
-        # On cold Windows machines the Flask import tree (cryptography,
-        # SQLAlchemy, migrations and app modules) can exceed 45 seconds.
+        # On cold Windows machines the Flask import tree (SQLAlchemy, migrations and app modules) can exceed 45 seconds.
         # Keep the boot-phase logs visible and distinguish slow vs failed.
         timeout_s = 150 if backend_mode == "pgdemo" else 60
         until = time.monotonic() + timeout_s

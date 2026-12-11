@@ -168,8 +168,7 @@ non-commercial only. Once the account is on an appropriate plan:
   only for the .invalid synthetic dataset.
 - For Vercel runtime use a Neon pooler URL when enabled, with
   \`DB_POOL_SIZE=1\`, \`DB_MAX_OVERFLOW=0\`, and a constrained connection budget.
-- Set distinct random \`SECRET_KEY\`, \`JWT_SECRET_KEY\` and a valid
-  \`MFA_ENCRYPTION_KEY\`; \`COOKIE_SECURE=true\`; exact HTTPS
+- Set distinct random \`SECRET_KEY\` and \`JWT_SECRET_KEY\`; \`COOKIE_SECURE=true\`; exact HTTPS
   \`CORS_ORIGINS\` / \`TRUSTED_HOSTS\`; \`PUBLIC_REGISTRATION_ENABLED=false\`;
   \`RATELIMIT_STORAGE_URI=katsdb://\`; \`KATS_TASK_MODE=inline\`.
 - Keep payment and fiscal integrations disabled until separately onboarded.
@@ -182,7 +181,7 @@ GitHub build alone does not prove that the deployed app can reach PostgreSQL.
 ## Authentication, authorization and PWA
 
 The app uses Argon2id password hashing, HttpOnly JWT cookies, CSRF protection,
-revocable refresh sessions, MFA support and a database-backed route
+revocable refresh sessions and a database-backed route
 Permission/RolePermission registry. The seeder installs the route grants for
 the current route decorators without overwriting existing grants. Test each
 role separately and confirm tenants cannot read or mutate another tenant's

@@ -149,17 +149,13 @@ $ownerPassword = Read-Host 'Local test owner password' -AsSecureString
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($ownerPassword)
 try { $env:KATS_E2E_OWNER_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
 finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
-# Only if MFA is enabled, enter the current 6-digit code just before the test:
-# $env:KATS_E2E_OWNER_TOTP = Read-Host 'Current authenticator code'
 .\ops\dev.ps1 -Action browser
 Remove-Item Env:KATS_E2E_OWNER_EMAIL,Env:KATS_E2E_OWNER_PASSWORD -ErrorAction SilentlyContinue
-Remove-Item Env:KATS_E2E_OWNER_TOTP -ErrorAction SilentlyContinue
 ~~~
 
 For other roles, set the same variables using the suffixes MANAGER, ACCOUNTANT,
 CARETAKER, TENANT or SUPER_ADMIN, for example `KATS_E2E_TENANT_EMAIL` and
-`KATS_E2E_TENANT_PASSWORD`. If MFA is enabled, provide the current one-time
-`KATS_E2E_TENANT_TOTP` code (or equivalent role suffix) just before execution.
+`KATS_E2E_TENANT_PASSWORD`. No one-time verification code is required; use the role-specific email and password only.
 The tests verify the authenticated role and prevent caretaker/tenant access
 to the administrator audit API.
 
@@ -174,7 +170,7 @@ write private data or passwords into Git.
 
 | Area | Owner/manager/accountant | Caretaker | Tenant | Required acceptance evidence |
 | --- | --- | --- | --- | --- |
-| Identity | Owner invite, activation, reset, MFA, permissions | Scoped login/session | Tenant invitation and login | Invalid/cross-role access denied |
+| Identity | Owner invite, activation, password reset, password sign-in, permissions | Scoped login/session | Tenant invitation and login | Invalid/cross-role access denied |
 | Portfolio | Create/edit property, building/floor/room, archive | Assigned rooms only | Own leased room only | Reconciliation and audit trail |
 | Lease lifecycle | Draft, legal review, renew, notice, end tenancy | Inspection access | Own lease and notice | Signed contract and delivery proof |
 | Billing | Full/partial rent, invoices, credits | No unauthorized issuance | Own invoice, correct balance | No overlaps or double posting |

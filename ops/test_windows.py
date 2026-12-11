@@ -24,7 +24,8 @@ PG_COMPOSE = ROOT / "compose.verification.yml"
 API = ("test_api_authorization_surface.py", "test_workflows.py",
        "test_sessions.py", "test_permission_matrix.py", "test_health.py")
 SECURITY = ("test_security_hardening.py", "test_api_authorization_surface.py",
-            "test_permission_matrix.py", "test_sessions.py", "test_mfa.py",
+            "test_permission_matrix.py", "test_sessions.py",
+            "test_password_only_login.py", "test_release_owner_gate.py",
             "test_production_config.py", "test_malware_scan.py",
             "test_account_recovery.py")
 PERFORMANCE = ("test_billing_batch_performance.py",

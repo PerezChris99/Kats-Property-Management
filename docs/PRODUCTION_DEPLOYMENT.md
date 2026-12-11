@@ -78,8 +78,8 @@ mirrors both routes, with a separate `doctor` command to prove the bridge.
   settlement, refunds and exceptions. Nothing is auto-enabled.
 - Real S3 versioning and isolated ClamAV with quarantined files (if storage is
   enabled); do not bypass the scanner to recover previously unscanned files.
-- All privileged accounts enrolled with MFA, protected recovery procedures,
-  verified SMTP, DSAR/legal obligations and privacy counsel acceptance.
+- Password-only sign-in, secure account recovery, verified SMTP,
+  DSAR/legal obligations and privacy counsel acceptance verified for privileged accounts.
 - Measured load p95/p99, horizontal/worker fault testing, backup restore,
   monitoring, independent penetration review, full mobile and accountant UAT.
 
