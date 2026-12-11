@@ -27,23 +27,24 @@ The first container start can run the guarded migration/seed/acceptance sequence
 
 Set the exact public URL once Render returns the service hostname: `PUBLIC_APP_URL=https://<service>.onrender.com`, `CORS_ORIGINS` to that same HTTPS origin, and `TRUSTED_HOSTS` to the hostname only. Set `COOKIE_SECURE=true`, independent random `SECRET_KEY` and `JWT_SECRET_KEY`, and secure password-only sign-in controls. Use `RATELIMIT_STORAGE_URI=katsdb://`, `KATS_TASK_MODE=inline`, `PUBLIC_REGISTRATION_ENABLED=false`, `DB_POOL_SIZE=1`, `DB_MAX_OVERFLOW=0`, `API_WORKERS=1`, and `DB_CONNECTION_BUDGET=20`.
 
-That startup executes the repository's real Alembic migrations, idempotently seeds only the guarded synthetic dataset, verifies the ledger and row counts, configures the restricted login as the actual application table owner, proves pooled TLS, verifies that unscoped FORCE-RLS reads return no private records, and runs `ops/verify_mukono_logins.py` through Flask's normal password-login endpoint. The latter signs in as the five staff roles and two tenant accounts; verifies secure cookies; confirms staff can see the seeded portfolio; and confirms each tenant sees only their own lease and invoices while staff routes remain forbidden.
+That startup executes the repository's real Alembic migrations, idempotently seeds only the guarded synthetic dataset, verifies the ledger and row counts, configures the restricted login as the actual application table owner, proves pooled TLS, verifies that unscoped FORCE-RLS reads return no private records, and runs `ops/verify_mukono_logins.py` through Flask's normal password-login endpoint. The latter signs in as the five staff roles and ten enabled tenant accounts; verifies secure cookies; confirms staff can see the seeded portfolio; and confirms each tenant sees only their own lease and invoices while staff routes remain forbidden.
 
 After that deployment succeeds, immediately replace the service environment with a clean runtime-only set: `DATABASE_URL` must contain only the `kats_runtime` pooled URL; remove the owner URL, runtime setup URL, all one-time provisioning switches, branch/project IDs and demo seed password variables. Remove `KATS_RUN_MUKONO_PROVISION` as well. Redeploy and confirm the running app still reports `/readyz` as ready. Do not leave migration-owner credentials in the web-service runtime.
 
 ## Seed sign-in
 
-The production login screen contains a searchable selector of the 105 fictional Mukono accounts. Selecting an account fills the email and public test password; submission still uses the regular Flask password-login route.
+The production login screen contains a searchable selector of 11 public Mukono demo choices (one landlord and ten enabled tenant accounts). Selecting an account fills the email and public test password; submission still uses the regular Flask password-login route.
 
 - Staff: `owner@demo.mukono.kats.invalid`, `superadmin@demo.mukono.kats.invalid`, `manager@demo.mukono.kats.invalid`, `accountant@demo.mukono.kats.invalid`, `caretaker@demo.mukono.kats.invalid`.
-- Tenants: `tenant001@demo.mukono.kats.invalid` through `tenant100@demo.mukono.kats.invalid`.
+- Enabled tenant logins: `tenant001@demo.mukono.kats.invalid` through `tenant010@demo.mukono.kats.invalid`.
+- `tenant011` through `tenant100` remain disabled login identities so their linked tenant, lease and financial history is preserved.
 - Shared synthetic password: `Mukono-Synthetic-Demo-2026!`.
 
 All identities and records are fictional. The shared password is intentionally public for preview testing and must never be reused for a real account. Do not enable public registration or connect live payments / EFRIS.
 
 ## Verified database fixture
 
-The canonical branch has been independently verified after genuine Alembic execution: 59 public tables, 225 indexes, 25 non-internal triggers, 12 RLS policies, 11 FORCE-RLS tables, and the Alembic head `0039_query_path_indexes`. The synthetic data verifier previously passed with 105 users, 10 properties, 10 buildings, 30 floors, 120 rooms, 100 tenants, 100 active leases, 200 invoices, 143 reconciled payments, 25 maintenance requests, 20 expenses and 10 inspections. Canonical GL debit and credit totals balance at UGX 106,348,494.
+The canonical branch has been independently verified after genuine Alembic execution: 59 public tables, 225 indexes, 25 non-internal triggers, 12 RLS policies, 11 FORCE-RLS tables, and the Alembic head `0039_query_path_indexes`. The synthetic data verifier previously passed with 105 user identities (15 enabled logins), 10 properties, 10 buildings, 30 floors, 120 rooms, 100 tenants, 100 active leases, 200 invoices, 143 reconciled payments, 25 maintenance requests, 20 expenses and 10 inspections. Canonical GL debit and credit totals balance at UGX 106,348,494.
 
 ## Preview limitations
 
