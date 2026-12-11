@@ -38,9 +38,11 @@ The production login screen contains a searchable selector of 11 public Mukono d
 - Staff: `owner@demo.mukono.kats.invalid`, `superadmin@demo.mukono.kats.invalid`, `manager@demo.mukono.kats.invalid`, `accountant@demo.mukono.kats.invalid`, `caretaker@demo.mukono.kats.invalid`.
 - Enabled tenant logins: `tenant001@demo.mukono.kats.invalid` through `tenant010@demo.mukono.kats.invalid`.
 - `tenant011` through `tenant100` remain disabled login identities so their linked tenant, lease and financial history is preserved.
-- Shared synthetic password: `Mukono-Synthetic-Demo-2026!`.
+- Landlord preview password: `katslandlord@2026xx`.
+- Tenant preview password: `katstenant@2026xx`.
+- Staff acceptance password is separately configured and must remain private.
 
-All identities and records are fictional. The shared password is intentionally public for preview testing and must never be reused for a real account. Do not enable public registration or connect live payments / EFRIS.
+All identities and records are fictional. The landlord and tenant passwords are intentionally public for synthetic preview testing and must never be reused for real accounts. The staff password is not public. Do not enable public registration or connect live payments / EFRIS.
 
 ## Verified database fixture
 
