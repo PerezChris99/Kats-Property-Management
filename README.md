@@ -24,7 +24,7 @@ KATS is **one private property-management system belonging to Kats Properties**.
 | **Rent & accounting** | Invoices, collections, arrears, expenses, immutable general ledger, controlled corrections and reviewed bank-statement reconciliation |
 | **Operations** | Maintenance requests, work orders, caretaker assignments, preventive plans, equipment and utility readings |
 | **Tenant portal** | Scoped lease, invoice, payment, maintenance, document and notification views |
-| **Insights & administration** | Live dashboards, reports/exports, audit trail, permissions, MFA, privacy and legal-page management |
+| **Insights & administration** | Live dashboards, reports/exports, audit trail, permissions, privacy and legal-page management |
 
 **Financial boundaries:** A recorded payment is not proof of bank settlement. Bank CSV imports require independent review and are not bank-authenticated; each distinct bank label and masked account has a separate ledger. Approved advance rent stays in a tenant liability account until staff allocate it to invoices for the same lease. MTN MoMo, Airtel Money and URA EFRIS adapters must stay disabled until each integration is verified and approved.
 
@@ -36,7 +36,7 @@ KATS is **one private property-management system belonging to Kats Properties**.
 | **API & business logic** | Python 3.12+, Flask 3, Flask-SQLAlchemy/SQLAlchemy, Flask-Migrate/Alembic, Gunicorn |
 | **Database** | PostgreSQL 16+, psycopg 3; SQLite for explicitly isolated local preview/testing |
 | **Task execution & rate limits** | PostgreSQL shared fixed-window limits for the Redis-free client demo; inline on-demand tasks; optional Celery/Redis for independently configured queued production jobs |
-| **Security** | Argon2id passwords, JWT secure cookies with CSRF controls, role permissions, TOTP MFA, audited financial events, PostgreSQL RLS on selected private tables |
+| **Security** | Argon2id passwords, password-based sign-in with JWT secure cookies and CSRF controls, role permissions, audited financial events, PostgreSQL RLS on selected private tables |
 | **Files & integrations** | Optional S3-compatible private storage, ClamAV scanning, SMTP; gated MTN/Airtel/EFRIS adapters |
 | **Deployment** | One Vercel project (React + Flask) connected to one Neon PostgreSQL database |
 | **Quality** | Optional local pytest, Node.js and browser checks; deployment does not depend on CI workflows |
