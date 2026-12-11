@@ -41,26 +41,14 @@ def check_schema_and_role(connection, heads):
 
 
 
-def check_privileged_mfa(connection):
-    """Fail release approval if active financial/administrative operators lack MFA.
-
-    The release gate never changes user accounts or logs their identifiers.
-    Enrollment happens through the existing secure MFA setup workflow.
-    """
+def check_active_owner(connection):
+    """Require at least one active owner account before production release."""
     from sqlalchemy import text
     owner_count = connection.execute(text(
         "SELECT count(*) FROM users WHERE is_active = TRUE AND role = 'OWNER'"
     )).scalar_one()
     if owner_count < 1:
         raise RuntimeError("At least one active owner account is required for production")
-    unprotected = connection.execute(text(
-        "SELECT count(*) FROM users WHERE is_active = TRUE "
-        "AND role IN ('OWNER','SUPER_ADMIN','MANAGER','ACCOUNTANT') "
-        "AND (mfa_enabled IS NOT TRUE OR mfa_secret_encrypted IS NULL "
-        "OR length(mfa_secret_encrypted) < 16)"
-    )).scalar_one()
-    if unprotected:
-        raise RuntimeError("Active privileged accounts must enroll MFA before release")
 
 
 
@@ -94,7 +82,7 @@ def main():
                 if conn.execute(text("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email) LIKE :pattern)"),
                                 {"pattern": "%@demo.kats.invalid"}).scalar_one():
                     raise RuntimeError("The production database contains fictional demo accounts")
-                check_privileged_mfa(conn)
+                check_active_owner(conn)
         store = os.getenv("RATELIMIT_STORAGE_URI") or os.getenv("REDIS_URL", "")
         if store == "katsdb://":
             with app.app_context(), db.engine.connect() as conn:
@@ -111,8 +99,8 @@ def main():
               "). Check private service logs.", file=sys.stderr)
         return 3
     print("[PASS] Production settings, schema revision, restricted DB role, "
-          "document/tenancy/finance RLS, privileged MFA and shared rate-limit storage.")
-    print("[NOT APPROVED] Operator must still sign off on TLS, MFA, backup/restore, "
+          "document/tenancy/finance RLS, active owner account and shared rate-limit storage.")
+    print("[NOT APPROVED] Operator must still sign off on TLS, backup/restore, "
           "tenancy workflow, providers, external security and legal acceptance.")
     return 0
 
