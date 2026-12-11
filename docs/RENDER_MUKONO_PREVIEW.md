@@ -22,7 +22,7 @@ The first container start can run the guarded migration/seed/acceptance sequence
 - `KATS_MUKONO_RUNTIME_DATABASE_URL`: `kats_runtime` pooled Neon URL, verified TLS.
 - `KATS_MUKONO_OPERATOR_RUN=1`, `KATS_MUKONO_NEON_SETUP=1`, `KATS_MUKONO_DEMO_SEED=1`.
 - `KATS_MUKONO_NEON_PROJECT_ID=little-mountain-04838983` and `KATS_MUKONO_NEON_BRANCH_ID=br-aged-art-bc5duvy4`.
-- `KATS_MUKONO_DEMO_PASSWORD` equal to the documented fictional preview password.
+- `KATS_MUKONO_LANDLORD_PASSWORD`, `KATS_MUKONO_STAFF_PASSWORD` and `KATS_MUKONO_TENANT_PASSWORD`, each meeting the 16-character seed requirement. Use the public synthetic landlord and tenant passwords shown in the login picker; keep the staff password private.
 - `KATS_TASK_MODE=inline`, `MTN_MOMO_ENABLED=false`, `AIRTEL_MONEY_ENABLED=false`, and `EFRIS_ENABLED=false`.
 
 Set the exact public URL once Render returns the service hostname: `PUBLIC_APP_URL=https://<service>.onrender.com`, `CORS_ORIGINS` to that same HTTPS origin, and `TRUSTED_HOSTS` to the hostname only. Set `COOKIE_SECURE=true`, independent random `SECRET_KEY` and `JWT_SECRET_KEY`, and secure password-only sign-in controls. Use `RATELIMIT_STORAGE_URI=katsdb://`, `KATS_TASK_MODE=inline`, `PUBLIC_REGISTRATION_ENABLED=false`, `DB_POOL_SIZE=1`, `DB_MAX_OVERFLOW=0`, `API_WORKERS=1`, and `DB_CONNECTION_BUDGET=20`.
