@@ -28,6 +28,35 @@ def test_approved_client_review_origin_is_pinned_in_production(monkeypatch):
     validate_production_config()
 
 
+def test_vercel_staging_runtime_trusts_only_pinned_and_exact_deployment_origins(monkeypatch):
+    from app.config import APPROVED_CLIENT_REVIEW_ORIGIN, application_origins
+
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv("VERCEL_URL", "kats-preview-3f2a-abc.vercel.app")
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+
+    assert application_origins() == [
+        APPROVED_CLIENT_REVIEW_ORIGIN,
+        "https://kats-preview-3f2a-abc.vercel.app",
+    ]
+
+
+def test_local_development_does_not_inherit_the_remote_review_origin(monkeypatch):
+    from app.config import APPROVED_CLIENT_REVIEW_ORIGIN, application_origins
+
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.delenv("VERCEL_URL", raising=False)
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+
+    origins = application_origins()
+    assert origins == ["http://localhost:5173"]
+    assert APPROVED_CLIENT_REVIEW_ORIGIN not in origins
+
+
 def test_production_cors_rejects_wildcards_mixed_origins_and_self_registration(monkeypatch):
     configure(monkeypatch)
     validate_production_config()

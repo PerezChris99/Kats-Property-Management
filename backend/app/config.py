@@ -30,15 +30,38 @@ def vercel_deployment_origin():
 APPROVED_CLIENT_REVIEW_ORIGIN = "https://katspropertymanagement.vercel.app"
 
 
+def is_vercel_runtime():
+    """Return true only for a Vercel preview or production runtime."""
+    return (
+        os.getenv("VERCEL") == "1"
+        and os.getenv("VERCEL_ENV") in ("preview", "production")
+    )
+
+
 def configured_origins():
     """Explicit allowlist plus the approved review host and exact Vercel host."""
     origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
-    if os.getenv("APP_ENV") == "production" and APPROVED_CLIENT_REVIEW_ORIGIN not in origins:
+    # The canonical review domain remains trusted on Vercel preview deployments
+    # even when APP_ENV is set to staging. Local development never inherits it.
+    if (
+        os.getenv("APP_ENV") == "production" or is_vercel_runtime()
+    ) and APPROVED_CLIENT_REVIEW_ORIGIN not in origins:
         origins.append(APPROVED_CLIENT_REVIEW_ORIGIN)
     deployment = vercel_deployment_origin()
     if deployment and deployment not in origins:
         origins.append(deployment)
     return origins
+
+
+def application_origins():
+    """Resolve the origin allowlist for production, Vercel, or local development."""
+    if os.getenv("APP_ENV") == "production" or is_vercel_runtime():
+        return configured_origins()
+    return [
+        origin.strip()
+        for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+        if origin.strip()
+    ]
 
 
 class Config:
