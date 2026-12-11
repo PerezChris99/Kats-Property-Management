@@ -94,9 +94,9 @@ def test_requires_certificate_validation_and_blocks_live_providers():
         raise AssertionError("live fiscal provider was accepted")
 
 
-def test_shared_public_demo_password_is_required_and_long_enough():
+def test_role_specific_public_demo_passwords_are_required_and_long_enough():
     env = valid_environment()
-    env["KATS_MUKONO_DEMO_PASSWORD"] = "short"
+    env["KATS_MUKONO_TENANT_PASSWORD"] = "short"
     try:
         MODULE.validate_target_environment(env)
     except RuntimeError as error:
