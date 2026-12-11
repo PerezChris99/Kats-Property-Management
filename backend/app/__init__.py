@@ -12,6 +12,22 @@ from .config import Config, application_origins, configured_origins, validate_pr
 from .extensions import db, migrate, jwt, limiter
 from . import postgres_rate_limit  # noqa: F401 - registers shared katsdb:// with limits
 
+def _postgres_readiness_error_details(error):
+    """Return bounded, credential-free PostgreSQL diagnostics for server logs."""
+    original = getattr(error, "orig", error)
+    diagnostic = getattr(original, "diag", None)
+    sqlstate = (
+        getattr(original, "sqlstate", None)
+        or getattr(original, "pgcode", None)
+        or "unknown"
+    )
+    message = getattr(diagnostic, "message_primary", None)
+    # Driver primary messages identify the failed database operation without
+    # logging SQL text, bind values, connection strings or exception reprs.
+    safe_message = " ".join(str(message).split())[:240] if message else "unavailable"
+    return type(original).__name__, str(sqlstate), safe_message
+
+
 def _postgres_readiness_row_is_valid(row):
     """Require a migrated schema and a least-privilege runtime DB login.
 
@@ -237,9 +253,19 @@ def create_app(test_config=None):
                     db.session.execute(text("SELECT 1"))
             except Exception as error:
                 # Keep provider, SQL and credential details out of public probes.
+                # Runtime logs include only SQLSTATE, PostgreSQL's bounded primary
+                # error message, and non-secret connection identity fields.
+                error_type, sqlstate, postgres_message = _postgres_readiness_error_details(error)
+                parsed_database_url = urlparse(database_url)
                 app.logger.warning(
-                    "database_readiness_check_failed error_type=%s",
-                    type(error).__name__,
+                    "database_readiness_check_failed error_type=%s sqlstate=%s "
+                    "postgres_message=%s db_host=%s db_user=%s db_name=%s",
+                    error_type,
+                    sqlstate,
+                    postgres_message,
+                    parsed_database_url.hostname or "unknown",
+                    parsed_database_url.username or "unknown",
+                    parsed_database_url.path.lstrip("/") or "unknown",
                 )
                 return jsonify(status="not_ready"), 503
             readiness["last_ok_until"] = now + 3.0
