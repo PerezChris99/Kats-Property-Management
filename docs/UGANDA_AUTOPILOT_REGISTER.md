@@ -16,7 +16,7 @@ contract, actual hosting, or real business signoff has been completed.
 | Invoicing | Overlap protection on manually created and monthly rent lines, scheduled 100-lease batches, credit notes, effective-date proration, correction of void/credit tenant balance |
 | Receipts | PDF acknowledging staff custody of in-person cash while still PENDING_REVIEW, not mislabelled as a fiscal receipt |
 | Utilities | Room meter baseline, water/electricity consumption and tariff snapshot, bounded per-meter reading history, one-time finance approval into an unpaid period invoice |
-| Access and data protection | Cookie JWT/CSRF, server roles/grants, FORCE RLS for private documents, encrypted TOTP with step replay check, protected tenant privacy requests and owner review |
+| Access and data protection | Argon2id password hashes, secure cookie JWT/CSRF, login rate limits, revocable sessions, server roles/grants, FORCE RLS for private documents, protected tenant privacy requests and owner review |
 | Private files | Content signature check, private ClamAV scan, S3 version pinning, quarantine/unavailable fail-closed state; scanner/storage infrastructure unverified |
 | Performance | Source query indexes, bounded pagination, billing transaction batches, SQL arrears aggregation, optimized reminder joins, JSX lazy routes and Nginx edge caching |
 | Deployment packaging | Isolated internal containers, public Caddy TLS edge, managed PostgreSQL/Redis dependency declaration, placeholder environment template; CI validates configuration |

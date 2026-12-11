@@ -38,7 +38,7 @@ The fictitious landlord is **Grace Namatovu (Demo Landlord)**, account `landlord
 - The landlord sees normal KATS OWNER dashboards and administration routes. Each tenant sees only their linked lease, invoices and allowed personal resources. Administrative endpoints reject TENANT roles.
 - This is currently a **single-owner deployment** model; it does not imply separate database isolation for multiple unrelated landlord businesses.
 
-No preset production credentials, permanent demo passwords, or public privilege elevation are included. Standard sign-in and MFA are unaffected.
+No preset production credentials, permanent demo passwords, or public privilege elevation are included. The normal email-and-password sign-in remains separate from the local-only demo click flow.
 
 ### If the demo picker does not appear
 

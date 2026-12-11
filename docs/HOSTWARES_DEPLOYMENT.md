@@ -67,7 +67,7 @@ Before enabling public traffic run, in the protected production API runtime:
 `python -m flask --app wsgi db upgrade`,
 `python -m flask --app wsgi seed-permissions`, and
 `python -m app.release_preflight`. Create the OWNER using the existing
-protected owner setup and enroll MFA for all active privileged accounts.
+protected owner setup and verify password-based sign-in, session revocation and secure account recovery for all active privileged accounts.
 A live promotion is blocked until these checks and managed backup restore
 evidence are recorded.
 
@@ -108,7 +108,7 @@ Samsung Internet, or any real device**.
 An actual operator must record pass/fail evidence for: (1) a low-end Android
 phone with Chrome over throttled mobile data, (2) a second Android with Samsung
 Internet, (3) a physical iPhone Safari, and (4) an iPad Safari. On each,
-sign in as a disposable authorized role, test MFA, charts/tooltip touch,
+sign in as a disposable authorized role, test password login, charts/tooltip touch,
 readability, tenant permission isolation, page refresh and navigation,
 offline/reconnect, and real form/receipt/maintenance flows. Repeat after fixes
 and preserve a private device/OS/browser/date/result issue record. Never use
@@ -116,7 +116,7 @@ screenshots exposing real tenant data.
 
 **Required live evidence still outstanding:** Hostwares project/deployment ID,
 verified public origin and certificate, actual API/database smoke results,
-MFA sign-in and recovery, offsite restore demonstration, worker/Redis task
+password-based role sign-in and recovery, offsite restore demonstration, worker/Redis task
 recovery, real physical-device signoff and any real payment/fiscal provider
 transactions. Do not mark them complete based solely on GitHub Actions.
 

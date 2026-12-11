@@ -91,7 +91,7 @@ def verify(origin, fetch=http_get):
         "real always-on Redis/Celery worker and scheduled tasks",
         "reviewer sign-in and tenant/owner end-to-end operations",
         "seeded fictional database contents and migrations",
-        "email invitations and MFA enrollment",
+        "email invitations and password recovery links",
         "deployment protection behavior for invited reviewers",
     ])
     return report

@@ -246,7 +246,7 @@
 .pm-legal-published{white-space:pre-wrap;line-height:1.85;margin-top:25px;color:#29425b}
 .pm-legal-note{margin-top:35px!important;padding:15px;border-left:4px solid #d9a736;background:#fffbf2;font-size:13px!important}
 
-/* Public sign-in, MFA and account recovery */
+/* Public sign-in and account recovery */
 .kats-public .auth-layout{min-height:70svh;padding:clamp(42px,6vw,100px) 32px;background:radial-gradient(circle at top left,#c7ecff,#edf7fd 48%,#fff 100%)}
 .kats-public .auth-layout:has(.pm-login-layout){display:block}
 .pm-login-layout{max-width:1220px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;align-items:stretch;background:#fff;box-shadow:0 24px 75px rgba(7,41,76,.15);border-radius:20px;overflow:hidden;border:1px solid #dbeaf6;min-height:620px}

@@ -45,6 +45,6 @@
 
 ## Before release
 
-**Still required:** independent PostgreSQL RLS integration run on the final migration and real restricted role; proof of TLS and private-network topology; live backup/restore; credential rotation; production MFA activation; storage and antivirus; real payment/EFRIS provider certification; external load testing with a known traffic model; accessibility and offline-device acceptance; Ugandan counsel review. Full readiness requires those approvals, not just code passing.
+**Still required:** independent PostgreSQL RLS integration run on the final migration and real restricted role; proof of TLS and private-network topology; live backup/restore; credential rotation; password-only sign-in, account recovery and session-revocation tests; storage and antivirus; real payment/EFRIS provider certification; external load testing with a known traffic model; accessibility and offline-device acceptance; Ugandan counsel review. Full readiness requires those approvals, not just code passing.
 
 For deployment configuration use [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) and [PRODUCTION_SECURITY.md](PRODUCTION_SECURITY.md).

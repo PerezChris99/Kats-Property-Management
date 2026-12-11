@@ -36,7 +36,7 @@
 - Require approved reversals with independent actors and immutable logs. Keep the owner able to review everything, with protections for irreversible real-world transfers.
 
 **P0 — Security and reliability**
-- Enforce MFA for privileged users in production, secure account recovery, rate limits, session revocation and object-level permissions.
+- Use password-based sign-in with Argon2id, secure account recovery, rate limits, session revocation and object-level permissions.
 - Verify PostgreSQL runtime least privilege, tenant-scoped RLS, document storage security, malware scanning, backups and retention policies.
 - Run authenticated full-workflow load tests, migration upgrade/downgrade tests, incident and rollback drills, and witnessed offsite restore.
 - Provide structured logging, error alerting, queue-depth alarms, background-job recovery and operational runbooks.
@@ -98,16 +98,15 @@ proof that a contractor has completed servicing.
 The register intentionally does not create contractor payments or purchase
 commitments; those require verified accounting and approval workflows.
 
-## Production release MFA hard gate
+## Production release owner gate
 
-The production-only `python -m app.release_preflight` now rejects approval
-when no active owner account exists or any active OWNER, SUPER_ADMIN, MANAGER
-or ACCOUNTANT lacks an enabled MFA enrollment and stored encrypted secret.
-Inactive accounts do not block rollout. The gate does **not** disable,
-enroll or modify any account, so administrators must enroll privileged
-users through the existing MFA workflow before requesting release approval.
-The gate is not a substitute for manual challenge/recovery testing or
-independent authentication penetration testing.
+The production-only `python -m app.release_preflight` requires at least one
+active OWNER account and validates the current database schema, restricted
+runtime role, tenant/finance RLS policies and shared rate-limit storage.
+Authentication uses email and password; sign-in does not request an
+authenticator or one-time verification code. Password policy, session
+revocation and account-recovery controls still require browser and security
+testing before go-live.
 
 ## General-ledger closed-period concurrency control (November 14, 2026)
 

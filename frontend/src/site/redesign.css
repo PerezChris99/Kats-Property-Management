@@ -1415,7 +1415,7 @@ body,.kats-public,.portal,.auth-layout {
 .kats-public .pm-request-mobile-note {display:none;}
 
 /* The normal login form gets the same single-view treatment. Promotional
- * imagery is optional; never hide the credential form or the MFA field. */
+ * imagery is optional; never hide the credential form. */
 .kats-public > #pm-content > .auth-layout:has(.pm-login-layout) {
   min-height:calc(100svh - 76px);
   display:flex;

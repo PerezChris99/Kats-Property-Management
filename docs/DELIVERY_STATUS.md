@@ -20,7 +20,7 @@
 | Maintenance | Caretaker scoping, job statuses, work orders, basic recurring plans, idempotent daily scheduled tickets and costs | Contractor/payee verification, safety inspection regulations and field acceptance |
 | Documents | Tenant-scoped presigned S3-compatible private files, signed immutable object versions, MIME magic and ClamAV fail-closed scan before download | Real private S3 versioning and ClamAV, independent scanner tests, retention/legal approval |
 | Messages | In-app alerts and scheduled reminders, resilient record model | SMS/email provider handoff and verified delivery, template/privacy consent |
-| Admin/marketing | Role permissions, TOTP opt-in MFA, encrypted authenticator secrets, personal-data access/correction/erasure triage, versioned legal pages, demo inquiry inbox | MFA enrollment/recovery and privacy-registration procedures, approved wording, provider oversight |
+| Admin/marketing | Role permissions, personal-data access/correction/erasure triage, versioned legal pages, demo inquiry inbox | Privacy-registration procedures, approved wording, provider oversight |
 | Testing | Current Python tests, frontend JavaScript lint and API regression tests, React JSX production build, PostgreSQL 16 migration round-trip through 0028, restricted-role document/tenancy RLS checks, PostgreSQL concurrency and audit-trigger tests | Comprehensive external E2E, security/load tests, mobile/iOS/Android devices and genuine UAT |
 | Release | JSX-only frontend; Caddy HTTPS/isolated production Compose + separate managed PostgreSQL/Redis packaging, CI syntax validation | Not deployed; DNS, mail, storage, backups, fiscal/payment integrations and production acceptance remain |
 
@@ -67,8 +67,9 @@ and commission a penetration test. See docs/PRODUCTION_SECURITY.md.
 
 See [UGANDA_AUTOPILOT_REGISTER.md](UGANDA_AUTOPILOT_REGISTER.md) for exact
 code-only completions and the remaining operator/provider dependencies.
-The repository is **not certified** under OWASP ASVS or ISO 27001. MFA
-enrollment is opt-in until every required operator actually activates it.
+The repository is **not certified** under OWASP ASVS or ISO 27001. Password-only
+sign-in is an explicit product choice, not a substitute for strong unique
+passwords, rate limits, session revocation and external security review.
 The production container definition is a *deployable configuration*, not
 proof of actual DNS, TLS, managed services or go-live. Legacy unscanned
 document objects remain inaccessible until verified.
