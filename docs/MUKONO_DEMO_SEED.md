@@ -95,7 +95,7 @@ All 105 synthetic identities are retained: five staff and 100 linked tenant prof
 The script writes the 15 enabled sign-in identities to
 `.local/mukono-demo-credentials.txt`. The file is excluded by the repository
 `.gitignore` and is created with owner-only read/write permissions. It
-includes the shared public demo password for operator reference. Existing
+includes role-specific synthetic passwords for enabled demo identities. Existing
 accounts are not reset on rerun; use the recovery process if the credential
 sheet is lost.
 
@@ -133,7 +133,7 @@ datasets.
 | CARETAKER | \`caretaker@demo.mukono.kats.invalid\` |
 | TENANT | \`tenant001@demo.mukono.kats.invalid\` through \`tenant010@demo.mukono.kats.invalid\` |
 
-Open `/login`, search for an account, and select it. The email and shared public demo password are filled into the ordinary sign-in form. Every account stores its own Argon2id hash of the explicitly public test
+Open `/login`, search for an enabled public demo account, and select it. The email and matching landlord or tenant preview password are filled into the ordinary sign-in form. Every account stores its own Argon2id hash of the explicitly public test
 password in PostgreSQL. The public sign-in picker exposes one landlord and ten enabled tenant choices. The five staff identities remain available for role acceptance testing but are not public picker choices. Disabled tenant011–tenant100 cannot sign in, but their tenant profiles and linked business records remain in the demo dataset. The seeded accounts are test-only and must never be used
 for real occupants or staff.
 
