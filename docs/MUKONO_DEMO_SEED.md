@@ -74,7 +74,9 @@ export APP_ENV=staging
 export KATS_MUKONO_DEMO_SEED=1
 export KATS_MUKONO_NEON_PROJECT_ID=little-mountain-04838983
 export KATS_MUKONO_NEON_BRANCH_ID=br-aged-art-bc5duvy4
-export KATS_MUKONO_DEMO_PASSWORD='Mukono-Synthetic-Demo-2026!'
+export KATS_MUKONO_LANDLORD_PASSWORD='katslandlord@2026xx'
+export KATS_MUKONO_STAFF_PASSWORD='SET_A_PRIVATE_16_PLUS_CHARACTER_STAFF_PASSWORD'
+export KATS_MUKONO_TENANT_PASSWORD='katstenant@2026xx'
 export DATABASE_URL='postgresql+psycopg://OWNER:SECRET@APPROVED_NEON_HOST/katsproperty?sslmode=verify-full'
 export MTN_MOMO_ENABLED=false
 export AIRTEL_MONEY_ENABLED=false
@@ -88,12 +90,7 @@ cd ..
 python ops/seed_mukono_demo.py
 \`\`\`
 
-All 105 synthetic user identities are retained: five staff and 100 linked tenant identities. Only 15 are enabled for sign-in (five staff and tenant001–tenant010); tenant011–tenant100 are disabled so their tenant, lease, payment and audit history remains intact. The public picker exposes the landlord and ten enabled tenant logins. The shared synthetic demo password is supplied
-as `KATS_MUKONO_DEMO_PASSWORD` at seed time. This is deliberate: the same
-password is displayed on the public demo sign-in panel, and account selection
-fills the standard email/password form. The normal `/auth/login` flow still
-verifies each Argon2id hash and issues the same protected JWT/CSRF session as
-any other account. Never reuse this demo password for real accounts.
+All 105 synthetic identities are retained: five staff and 100 linked tenant profiles. Only 15 are enabled for sign-in (five staff and tenant001–tenant010); tenant011–tenant100 are disabled so their lease, payment and audit history remains intact. The public picker exposes one landlord and ten enabled tenant logins. Seed using separate landlord, staff and tenant passwords via `KATS_MUKONO_LANDLORD_PASSWORD`, `KATS_MUKONO_STAFF_PASSWORD` and `KATS_MUKONO_TENANT_PASSWORD`. The landlord and tenant passwords shown above are the public synthetic preview passwords; keep the staff password private. The normal `/auth/login` route verifies each Argon2id hash and issues the protected JWT/CSRF session. Never reuse demo passwords for real accounts.
 
 The script writes the 15 enabled sign-in identities to
 `.local/mukono-demo-credentials.txt`. The file is excluded by the repository
@@ -160,10 +157,7 @@ non-commercial only. Once the account is on an appropriate plan:
 - Set \`DATABASE_URL\` to a separate restricted \`kats_runtime\` role on this
   branch. Never run the web app with the database owner. The runtime account
   must not be superuser, must not have BYPASSRLS, and must not own the tables.
-- Set Vercel's frontend build variables `VITE_KATS_PUBLIC_DEMO=true` and
-  `VITE_KATS_DEMO_PASSWORD=Mukono-Synthetic-Demo-2026!` to exactly the same
-  public demo password used by `KATS_MUKONO_DEMO_PASSWORD` during seed. It is intentionally public,
-  only for the .invalid synthetic dataset.
+- Set `VITE_KATS_PUBLIC_DEMO=true` only when the public synthetic account picker should be visible. It exposes one landlord and ten enabled tenant accounts; demo passwords are intentionally public and must never be reused for real accounts.
 - For Vercel runtime use a Neon pooler URL when enabled, with
   \`DB_POOL_SIZE=1\`, \`DB_MAX_OVERFLOW=0\`, and a constrained connection budget.
 - Set distinct random \`SECRET_KEY\` and \`JWT_SECRET_KEY\`; \`COOKIE_SECURE=true\`; exact HTTPS
