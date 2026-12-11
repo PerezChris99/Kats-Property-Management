@@ -44,7 +44,6 @@ values for secrets.
 | `DATABASE_URL` | Neon pooled `kats_runtime` URL; TLS verification enabled |
 | `SECRET_KEY` | New random secret, at least 32 characters |
 | `JWT_SECRET_KEY` | Different random secret, at least 32 characters |
-| `MFA_ENCRYPTION_KEY` | Valid independent Fernet key |
 | `COOKIE_SECURE` | `true` |
 | `CORS_ORIGINS` | `https://katspropertymanagement.vercel.app` |
 | `TRUSTED_HOSTS` | `katspropertymanagement.vercel.app` |
