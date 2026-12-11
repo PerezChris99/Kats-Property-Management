@@ -22,11 +22,11 @@ The intended seeded counts are:
 | Record type | Count |
 | --- | ---: |
 | Staff demo logins | 5 |
-| Tenant demo logins | 100 |
+| Enabled tenant demo logins | 10 (tenant001–tenant010) |
 | Properties | 10 |
 | Rooms | 120 |
 | Occupied / vacant rooms | 100 / 20 |
-| Linked tenants and active leases | 100 / 100 |
+| Linked tenant profiles and active leases | 100 / 100 |
 | Monthly rent invoices | 200 |
 | Payment records | Deterministic based on invoice state |
 | Maintenance requests | 25 |
@@ -88,14 +88,14 @@ cd ..
 python ops/seed_mukono_demo.py
 \`\`\`
 
-All 105 synthetic accounts use one explicitly public demo password, supplied
+All 105 synthetic user identities are retained: five staff and 100 linked tenant identities. Only 15 are enabled for sign-in (five staff and tenant001–tenant010); tenant011–tenant100 are disabled so their tenant, lease, payment and audit history remains intact. The public picker exposes the landlord and ten enabled tenant logins. The shared synthetic demo password is supplied
 as `KATS_MUKONO_DEMO_PASSWORD` at seed time. This is deliberate: the same
 password is displayed on the public demo sign-in panel, and account selection
 fills the standard email/password form. The normal `/auth/login` flow still
 verifies each Argon2id hash and issues the same protected JWT/CSRF session as
 any other account. Never reuse this demo password for real accounts.
 
-The script writes the account roster to
+The script writes the 15 enabled sign-in identities to
 `.local/mukono-demo-credentials.txt`. The file is excluded by the repository
 `.gitignore` and is created with owner-only read/write permissions. It
 includes the shared public demo password for operator reference. Existing
@@ -116,7 +116,7 @@ file or Git, configure the repository's GitHub Environment:
 3. After this PR is merged to `main`, open **Actions → Provision Mukono demo
    database → Run workflow** and enter `MUKONO-DEMO-BRANCH` in the confirmation
    field. The workflow runs Alembic migrations, seeds role permissions, writes
-   the 105-account dataset, then checks tenant links and ledger balance.
+   the 105-identity dataset (15 enabled logins), then checks tenant links and ledger balance.
 4. Confirm the workflow summary reports `verified: true` before connecting a
    Vercel runtime role.
 
@@ -134,12 +134,10 @@ datasets.
 | MANAGER | \`manager@demo.mukono.kats.invalid\` |
 | ACCOUNTANT | \`accountant@demo.mukono.kats.invalid\` |
 | CARETAKER | \`caretaker@demo.mukono.kats.invalid\` |
-| TENANT | \`tenant001@demo.mukono.kats.invalid\` through \`tenant100@demo.mukono.kats.invalid\` |
+| TENANT | \`tenant001@demo.mukono.kats.invalid\` through \`tenant010@demo.mukono.kats.invalid\` |
 
 Open `/login`, search for an account, and select it. The email and shared public demo password are filled into the ordinary sign-in form. Every account stores its own Argon2id hash of the explicitly public test
-password in PostgreSQL. The sign-in panel exposes all 105 emails, staff roles
-and tenant identities, with a search field and a button that pre-fills the
-normal login form. The seeded accounts are test-only and must never be used
+password in PostgreSQL. The public sign-in picker exposes one landlord and ten enabled tenant choices. The five staff identities remain available for role acceptance testing but are not public picker choices. Disabled tenant011–tenant100 cannot sign in, but their tenant profiles and linked business records remain in the demo dataset. The seeded accounts are test-only and must never be used
 for real occupants or staff.
 
 The seeder also creates the route Permission and RolePermission registry.
