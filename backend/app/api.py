@@ -235,21 +235,6 @@ def login():
         valid = False
     if not valid:
         return fail("Invalid email or password", 401)
-    if user.mfa_enabled:
-        from .mfa import decrypt_secret, verify_totp_code, MfaUnavailable
-        # Lock the user record so one 30-second TOTP step cannot be replayed
-        # across concurrent logins or multiple web workers.
-        user = db.session.query(User).filter_by(id=user.id).with_for_update().one()
-        code = obj.get("mfa_code")
-        if not isinstance(code, str) or not code.isdecimal() or len(code) != 6:
-            return fail("Valid authenticator code required", 401)
-        try:
-            matched = verify_totp_code(decrypt_secret(user.mfa_secret_encrypted), code)
-        except MfaUnavailable:
-            return fail("Two-factor verifier unavailable", 503)
-        if matched is None or (user.mfa_last_step is not None and matched <= user.mfa_last_step):
-            return fail("Invalid or previously used authenticator code", 401)
-        user.mfa_last_step = matched
     return _issue_login_session(user)
 
 
@@ -284,8 +269,7 @@ def demo_accounts():
     users = {
         user.email: user for user in db.session.query(User).filter(
             User.email.in_([email for _, email in pairs]),
-            User.is_active.is_(True),
-            User.mfa_enabled.is_(False)
+            User.is_active.is_(True)
         ).all()
     }
     accounts = [
@@ -313,7 +297,7 @@ def demo_sign_in():
     else:
         return fail("Unknown demo account", 400)
     user = db.session.query(User).filter_by(email=email, role=role, is_active=True).first()
-    if user is None or user.mfa_enabled:
+    if user is None:
         return fail("Demo account is unavailable. Run preview setup.", 404)
     if role == "TENANT":
         # FORCE RLS applies in local PostgreSQL even to the migration owner.
