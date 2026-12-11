@@ -25,7 +25,9 @@ def valid_environment():
         "KATS_MUKONO_NEON_PROJECT_ID": seed.PROJECT_ID,
         "KATS_MUKONO_NEON_BRANCH_ID": seed.BRANCH_ID,
         "KATS_TASK_MODE": "inline",
-        "KATS_MUKONO_DEMO_PASSWORD": "Mukono-Synthetic-Demo-2026!",
+        "KATS_MUKONO_LANDLORD_PASSWORD": "Mukono-Landlord-Demo-2026!",
+        "KATS_MUKONO_STAFF_PASSWORD": "Mukono-Staff-Demo-2026!!",
+        "KATS_MUKONO_TENANT_PASSWORD": "Mukono-Tenant-Demo-2026!",
         "DATABASE_URL": (
             "postgresql+psycopg://katsproperty_owner:local-only@"
             "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech/"
