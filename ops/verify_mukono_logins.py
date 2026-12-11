@@ -28,7 +28,7 @@ STAFF = (
 )
 TENANTS = tuple(
     (f"tenant{index:03d}@demo.mukono.kats.invalid", "TENANT")
-    for index in range(1, 101)
+    for index in range(1, 11)
 )
 PASSWORDS = {
     "OWNER": os.getenv("KATS_MUKONO_LANDLORD_PASSWORD", ""),
@@ -116,17 +116,25 @@ def verify() -> dict:
         seeded_users = db.session.query(User).filter(
             User.email.like("%@demo.mukono.kats.invalid")
         ).all()
-        require(len(seeded_users) == 105, "the complete 105-account synthetic user set is missing")
+        require(len(seeded_users) == 105, "the complete synthetic Mukono user fixture is missing")
         expected_emails = {email for email, _role in STAFF}
         expected_emails.update(
             f"tenant{index:03d}@demo.mukono.kats.invalid"
             for index in range(1, 101)
         )
         require({user.email for user in seeded_users} == expected_emails,
-                "seeded account email set does not match the 5 staff + 100 tenant selector")
+                "seeded account identities do not match the five staff + 100 linked tenant profiles")
+
+        expected_active_emails = {email for email, _role in STAFF}
+        expected_active_emails.update(
+            f"tenant{index:03d}@demo.mukono.kats.invalid"
+            for index in range(1, 11)
+        )
+        actual_active_emails = {user.email for user in seeded_users if user.is_active}
+        require(actual_active_emails == expected_active_emails,
+                "exactly five staff and ten tenant login accounts must be active")
+
         for account in seeded_users:
-            require(account.is_active,
-                    "a seeded public preview account is inactive")
             try:
                 valid_hash = password_hasher.verify(
                     account.password_hash, PASSWORDS[account.role]
@@ -135,9 +143,23 @@ def verify() -> dict:
                 valid_hash = False
             require(valid_hash, "role-specific public password does not match " + account.email)
 
+        for inactive_email in (
+            "tenant011@demo.mukono.kats.invalid",
+            "tenant100@demo.mukono.kats.invalid",
+        ):
+            inactive_response = app.test_client().post(
+                "/api/v1/auth/login",
+                json={"email": inactive_email, "password": PASSWORDS["TENANT"]},
+                headers={"Origin": ORIGIN},
+                base_url=ORIGIN,
+            )
+            require(inactive_response.status_code != 200,
+                    f"disabled demo tenant account still authenticated: {inactive_email}")
+
     report = {
         "verified": True,
         "credential_hashes_checked": 105,
+        "active_login_accounts_checked": 15,
         "login_roles": {},
         "staff_data": {},
         "tenant_isolation": {},
@@ -235,7 +257,7 @@ def verify() -> dict:
             # also exercise the complete dashboard and explicit staff denials.
             boundary_account = email in (
                 "tenant001@demo.mukono.kats.invalid",
-                "tenant100@demo.mukono.kats.invalid",
+                "tenant010@demo.mukono.kats.invalid",
             )
             if boundary_account:
                 tenant_dashboard = client.get("/api/v1/tenant/dashboard", base_url=ORIGIN)
@@ -268,15 +290,16 @@ def verify() -> dict:
         )
         require(logout.status_code == 200, f"seed demo logout/CSRF flow failed for {email}")
 
-    require(len(tenant_ids) == 100 and len(set(tenant_ids)) == 100,
-            "the 100 tenant accounts do not resolve to 100 distinct tenant records")
+    require(len(tenant_ids) == 10 and len(set(tenant_ids)) == 10,
+            "the ten enabled tenant accounts do not resolve to ten distinct tenant records")
     report["tenant_isolation"]["separate_profiles"] = True
     report["summary"] = (
-        "All five staff accounts and all 100 tenant accounts signed in through "
-        "/auth/login; every secure cookie session persisted; owner saw all 10 "
-        "properties, 120 rooms, 100 tenants, 100 leases, 200 invoices and 143 "
-        "payments; all 100 tenants saw only their own two invoices. Tenant "
-        "staff-route denial was checked for both boundary accounts."
+        "All five staff accounts and all ten enabled tenant accounts signed in through "
+        "/auth/login; all 90 remaining synthetic tenant identities were disabled; "
+        "every secure cookie session persisted; owner retained access to all 100 "
+        "tenant profiles, 100 leases, 200 invoices and 143 payments; each of the "
+        "ten enabled tenants saw only its own two invoices. Tenant staff-route "
+        "denial was checked for both boundary accounts."
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return report
