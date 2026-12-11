@@ -14,7 +14,9 @@ def valid_environment():
         "KATS_MUKONO_DEMO_SEED": "1",
         "KATS_MUKONO_NEON_PROJECT_ID": MODULE.PROJECT_ID,
         "KATS_MUKONO_NEON_BRANCH_ID": MODULE.BRANCH_ID,
-        "KATS_MUKONO_DEMO_PASSWORD": "Mukono-Synthetic-Demo-2026!",
+        "KATS_MUKONO_LANDLORD_PASSWORD": "Mukono-Landlord-Demo-2026!",
+        "KATS_MUKONO_STAFF_PASSWORD": "Mukono-Staff-Demo-2026!!",
+        "KATS_MUKONO_TENANT_PASSWORD": "Mukono-Tenant-Demo-2026!",
         "DATABASE_URL": (
             "postgresql+psycopg://katsproperty_owner:local-only@"
             "ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech/"
@@ -92,12 +94,19 @@ def test_requires_certificate_validation_and_blocks_live_providers():
         raise AssertionError("live fiscal provider was accepted")
 
 
-def test_shared_public_demo_password_is_required_and_long_enough():
+def test_role_specific_public_demo_passwords_are_required_and_long_enough():
     env = valid_environment()
-    env["KATS_MUKONO_DEMO_PASSWORD"] = "short"
+    env["KATS_MUKONO_TENANT_PASSWORD"] = "short"
     try:
         MODULE.validate_target_environment(env)
     except RuntimeError as error:
         assert "16+ character" in str(error)
     else:
         raise AssertionError("short public demo password was accepted")
+
+
+def test_demo_fixture_has_ten_enabled_tenant_logins_and_one_hundred_profiles():
+    assert MODULE.OCCUPIED_TENANTS == 100
+    assert MODULE.ACTIVE_TENANT_LOGINS == 10
+    assert MODULE.EXPECTED_USERS == 105
+    assert MODULE.EXPECTED_ACTIVE_USERS == 15

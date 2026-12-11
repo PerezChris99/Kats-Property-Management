@@ -98,10 +98,12 @@ def reset_passwords(database_url: str) -> dict[str, int]:
                 or not owners[0]["is_active"]
                 or len(tenants) != 100
                 or {row["email"] for row in tenants} != expected_tenants
-                or any(not row["is_active"] for row in tenants)
+                or {row["email"] for row in tenants if row["is_active"]} != {
+                    f"tenant{number:03d}@{DEMO_DOMAIN}" for number in range(1, 11)
+                }
             ):
                 raise RuntimeError(
-                    "Expected exactly one active synthetic Mukono owner and 100 active tenant accounts; no changes made"
+                    "Expected one active Mukono owner, ten active tenant logins and 90 disabled tenant identities; no changes made"
                 )
 
             non_demo_users = connection.execute(text("""
@@ -145,7 +147,7 @@ def reset_passwords(database_url: str) -> dict[str, int]:
                 if not hasher.verify(account["password_hash"], expected):
                     raise RuntimeError(f"Password verification failed for {account['email']}")
 
-        return {"landlord": 1, "tenants": 100}
+        return {"landlord": 1, "tenants": 10, "tenant_identities": 100}
     finally:
         engine.dispose()
 
@@ -154,12 +156,13 @@ def main() -> None:
     database_url = validate_environment()
     counts = reset_passwords(database_url)
     print("[PASS] Mukono landlord demo password reset and Argon2id verification passed.")
-    print(f"[PASS] {counts['tenants']} synthetic tenant account passwords reset and verified.")
+    print(f"[PASS] {counts['tenants']} enabled tenant logins reset; all {counts['tenant_identities']} tenant identity hashes verified.")
     print("[PASS] Existing sessions for these 101 accounts were invalidated.")
     print("[PASS] Properties, tenants, leases, invoices, payments and other business records were not changed.")
     print("Landlord login: owner@demo.mukono.kats.invalid")
     print(f"Landlord password: {LANDLORD_PASSWORD}")
-    print("Tenant logins: tenant001@demo.mukono.kats.invalid through tenant100@demo.mukono.kats.invalid")
+    print("Enabled tenant logins: tenant001@demo.mukono.kats.invalid through tenant010@demo.mukono.kats.invalid")
+    print("tenant011 through tenant100 remain disabled.")
     print(f"Tenant password: {TENANT_PASSWORD}")
 
 

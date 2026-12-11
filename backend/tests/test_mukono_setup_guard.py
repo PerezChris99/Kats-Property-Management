@@ -196,10 +196,12 @@ def test_runtime_setup_verifies_owner_default_privileges_and_finance_rls():
         assert token in source
 
 
-def test_login_acceptance_covers_all_one_hundred_tenant_accounts():
+def test_login_acceptance_covers_ten_enabled_tenant_accounts():
     login_source = (
         SCRIPT.parent / "verify_mukono_logins.py"
     ).read_text(encoding="utf-8")
-    assert "for index in range(1, 101)" in login_source
-    assert "len(tenant_ids) == 100" in login_source
-    assert "all(item.get(\"tenant_id\") == tenant_id" in login_source
+    assert "for index in range(1, 11)" in login_source
+    assert "len(tenant_ids) == 10" in login_source
+    assert "active_login_accounts_checked" in login_source
+    assert "tenant100@demo.mukono.kats.invalid" in login_source
+    assert 'all(item.get("tenant_id") == tenant_id' in login_source
