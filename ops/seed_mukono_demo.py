@@ -1,4 +1,4 @@
-"""Create a synthetic 100-tenant KATS Mukono District acceptance dataset.
+"""Create a 100-profile Mukono dataset with ten enabled tenant demo logins.
 
 This is an operator-run, one-time seed for the dedicated Neon mukono-demo
 branch only. It refuses any other project, branch, host, database, or non-empty
@@ -69,8 +69,10 @@ PROPERTIES = (
     ("Katosi Lakeside Court (Demo)", "Katosi Town Council", 180_000),
 )
 OCCUPIED_TENANTS = 100
+ACTIVE_TENANT_LOGINS = 10
 ROOMS_PER_PROPERTY = 12
 EXPECTED_USERS = OCCUPIED_TENANTS + len(STAFF)
+EXPECTED_ACTIVE_USERS = ACTIVE_TENANT_LOGINS + len(STAFF)
 
 
 def validate_target_environment(environ=None):
@@ -187,8 +189,21 @@ def existing_seed_state():
         raise RuntimeError("Database is not empty and is not the complete Mukono demo; refusing changes")
     expected_roles = {f"{local_part}@{EMAIL_DOMAIN}": role for role, _name, local_part in STAFF}
     expected_roles.update({email_for_tenant(i): "TENANT" for i in range(1, OCCUPIED_TENANTS + 1)})
-    if any(not user.is_active or expected_roles.get(user.email) != user.role for user in users):
-        raise RuntimeError("A Mukono demo account is inactive or has an unexpected role; refusing changes")
+    if any(expected_roles.get(user.email) != user.role for user in users):
+        raise RuntimeError("A Mukono demo account has an unexpected role; refusing changes")
+
+    expected_active_emails = {
+        f"{local_part}@{EMAIL_DOMAIN}" for _role, _name, local_part in STAFF
+    }
+    expected_active_emails.update(
+        email_for_tenant(i) for i in range(1, ACTIVE_TENANT_LOGINS + 1)
+    )
+    actual_active_emails = {user.email for user in users if user.is_active}
+    if actual_active_emails != expected_active_emails:
+        raise RuntimeError(
+            "Existing Mukono demo must have exactly five active staff logins and "
+            "the first ten active tenant logins; refusing changes"
+        )
     counts = {
         "properties": db.session.query(Property.id).count(),
         "rooms": db.session.query(Room.id).count(),
@@ -259,7 +274,7 @@ def write_credentials(rows):
     return target
 
 
-def create_account(hasher, credentials, role, full_name, email, password):
+def create_account(hasher, credentials, role, full_name, email, password, *, is_active=True):
     if len(password) < 16:
         raise RuntimeError("Synthetic demo account password is too short")
     user = User(
@@ -267,11 +282,13 @@ def create_account(hasher, credentials, role, full_name, email, password):
         email=email,
         password_hash=hasher.hash(password),
         role=role,
-        is_active=True,
+        is_active=is_active,
     )
     db.session.add(user)
     db.session.flush()
-    credentials.append((full_name, role, email, password))
+    # Only enabled sign-in identities belong in the private demo login sheet.
+    if is_active:
+        credentials.append((full_name, role, email, password))
     return user
 
 
@@ -288,9 +305,9 @@ def seed():
         tenant_password = os.environ["KATS_MUKONO_TENANT_PASSWORD"]
         if existing_seed_state():
             print(
-                "[MUKONO] Complete 105-account dataset already exists. "
-                "No passwords or records were changed. Use the existing private credential file "
-                "or the account recovery workflow."
+                "[MUKONO] Complete 100-profile dataset with ten active tenant logins "
+                "already exists. No passwords or records were changed. Use the existing "
+                "private credential file or the account recovery workflow."
             )
             return
 
@@ -381,7 +398,10 @@ def seed():
             ]
             name = make_tenant_name(index)
             email = email_for_tenant(index)
-            user = create_account(hasher, credentials, "TENANT", name, email, tenant_password)
+            user = create_account(
+                hasher, credentials, "TENANT", name, email, tenant_password,
+                is_active=index <= ACTIVE_TENANT_LOGINS,
+            )
 
             tenant = Tenant(
                 user_id=user.id,
@@ -575,6 +595,8 @@ def seed():
                 "synthetic": True,
                 "district": "Mukono",
                 "tenants": 100,
+                "tenant_login_accounts": ACTIVE_TENANT_LOGINS,
+                "disabled_tenant_login_accounts": OCCUPIED_TENANTS - ACTIVE_TENANT_LOGINS,
                 "staff_accounts": 5,
                 "properties": 10,
                 "rooms": 120,
@@ -598,7 +620,14 @@ def seed():
             raise
 
         print("[MUKONO] Synthetic Mukono dataset committed.")
-        print(f"[MUKONO] Accounts: {EXPECTED_USERS} (5 staff + 100 tenants)")
+        print(
+            f"[MUKONO] Enabled logins: {EXPECTED_ACTIVE_USERS} "
+            f"(5 staff + {ACTIVE_TENANT_LOGINS} tenants)"
+        )
+        print(
+            f"[MUKONO] Tenant profiles: {OCCUPIED_TENANTS} "
+            f"({OCCUPIED_TENANTS - ACTIVE_TENANT_LOGINS} linked logins disabled)"
+        )
         print("[MUKONO] Properties: 10 | Rooms: 120 (100 occupied, 20 vacant)")
         print("[MUKONO] Leases: 100 | Invoices: 200")
         print(
