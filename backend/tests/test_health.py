@@ -1,4 +1,4 @@
-from app import _postgres_readiness_row_is_valid
+from app import _postgres_readiness_row_is_valid, _postgres_readiness_error_details
 
 
 def test_health(client):
@@ -54,3 +54,27 @@ def test_postgres_readiness_excludes_only_the_read_only_local_demo_marker():
     assert source.count("c.relname <> 'kats_demo_marker'") == 2
     assert "has_table_privilege(current_user, c.oid, 'SELECT')" in source
     assert "has_table_privilege(current_user, c.oid, 'DELETE')" in source
+
+def test_postgres_readiness_error_details_are_bounded_and_do_not_use_exception_repr():
+    from types import SimpleNamespace
+
+    driver_error = RuntimeError("driver exception text must not be logged")
+    driver_error.sqlstate = "42P01"
+    driver_error.diag = SimpleNamespace(
+        message_primary='relation "public.alembic_version" does not exist\nignored detail'
+    )
+    wrapped_error = SimpleNamespace(orig=driver_error)
+
+    assert _postgres_readiness_error_details(wrapped_error) == (
+        "RuntimeError",
+        "42P01",
+        'relation "public.alembic_version" does not exist ignored detail',
+    )
+
+    no_diagnostic = SimpleNamespace(orig=RuntimeError("do not log this repr"))
+    assert _postgres_readiness_error_details(no_diagnostic) == (
+        "RuntimeError",
+        "unknown",
+        "unavailable",
+    )
+
