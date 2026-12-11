@@ -8,7 +8,7 @@ from flask import Flask, jsonify, request, abort, g
 from flask_cors import CORS
 from sqlalchemy import text
 from werkzeug.exceptions import HTTPException
-from .config import Config, configured_origins, validate_production_config
+from .config import Config, application_origins, configured_origins, validate_production_config
 from .extensions import db, migrate, jwt, limiter
 from . import postgres_rate_limit  # noqa: F401 - registers shared katsdb:// with limits
 
@@ -93,9 +93,7 @@ def create_app(test_config=None):
     migrate.init_app(app, db)
     jwt.init_app(app)
     limiter.init_app(app)
-    allowed_origins = configured_origins() if os.getenv("APP_ENV") == "production" else [
-        origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if origin.strip()
-    ]
+    allowed_origins = application_origins()
     CORS(app, origins=allowed_origins, supports_credentials=True, resources={r"/api/*": {"origins": allowed_origins}})
 
     @app.before_request
