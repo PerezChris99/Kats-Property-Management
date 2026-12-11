@@ -113,7 +113,8 @@ const PUBLIC_DEMO_PASSWORDS = Object.freeze({
 const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true';
 const PUBLIC_DEMO_ACCOUNTS = [
   { email: 'owner@demo.mukono.kats.invalid', name: 'Demo Landlord — Grace Namatovu', role: 'OWNER' },
-  ...Array.from({ length: 100 }, (_, i) => {
+  // Only the ten enabled Mukono tenant login accounts are exposed here.
+  ...Array.from({ length: 10 }, (_, i) => {
     const number = i + 1;
     const givenNames = ['Sarah', 'Brian', 'Esther', 'Isaac', 'Ruth', 'Daniel', 'Mariam', 'Paul', 'Grace', 'Peter'];
     const familyNames = ['Namusoke', 'Ssemakula', 'Nakato', 'Mugisha', 'Nanyonjo', 'Kato', 'Nankya', 'Ssewankambo', 'Achieng', 'Waiswa'];
