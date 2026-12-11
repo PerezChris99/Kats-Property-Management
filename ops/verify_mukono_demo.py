@@ -41,7 +41,25 @@ def verify():
             "OWNER": 1, "SUPER_ADMIN": 1, "MANAGER": 1,
             "ACCOUNTANT": 1, "CARETAKER": 1, "TENANT": 100
         }), f"unexpected role counts: {dict(user_roles)}")
-        require(all(user.is_active for user in users), "one or more seeded accounts are inactive")
+        active_users = [user for user in users if user.is_active]
+        active_roles = Counter(user.role for user in active_users)
+        require(len(active_users) == 15, f"expected 15 enabled login accounts, found {len(active_users)}")
+        require(active_roles == Counter({
+            "OWNER": 1, "SUPER_ADMIN": 1, "MANAGER": 1,
+            "ACCOUNTANT": 1, "CARETAKER": 1, "TENANT": 10
+        }), f"unexpected enabled login counts: {dict(active_roles)}")
+        expected_active_tenants = {
+            f"tenant{index:03d}@demo.mukono.kats.invalid" for index in range(1, 11)
+        }
+        actual_active_tenants = {
+            user.email for user in active_users if user.role == "TENANT"
+        }
+        require(actual_active_tenants == expected_active_tenants,
+                "only tenant001 through tenant010 may have active tenant logins")
+        require(
+            sum(user.role == "TENANT" and not user.is_active for user in users) == 90,
+            "exactly 90 historical tenant login identities must remain disabled",
+        )
 
         expected_staff = {
             "owner@demo.mukono.kats.invalid": "OWNER",
@@ -130,6 +148,7 @@ def verify():
         report = {
             "verified": True,
             "accounts": dict(user_roles),
+            "active_login_accounts": dict(active_roles),
             "properties": len(properties),
             "buildings": buildings,
             "floors": floors,
