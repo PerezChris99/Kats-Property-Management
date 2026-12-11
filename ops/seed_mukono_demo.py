@@ -2,8 +2,10 @@
 
 This is an operator-run, one-time seed for the dedicated Neon mukono-demo
 branch only. It refuses any other project, branch, host, database, or non-empty
-operational database. All synthetic accounts share an intentionally public demo
-password that is displayed on the demo sign-in form.
+operational database. It creates 100 linked tenant profiles but enables only
+tenant001–tenant010 for sign-in; the remaining 90 identities stay disabled so
+historical lease and financial records remain intact. Landlord and tenant demo
+passwords are public preview credentials; the staff password remains private.
 """
 from __future__ import annotations
 

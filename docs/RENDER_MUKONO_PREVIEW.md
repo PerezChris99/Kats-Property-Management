@@ -9,7 +9,7 @@ One Docker web service builds the React/Vite frontend and runs it beside Flask/G
 - Neon project: `little-mountain-04838983`
 - Database: `katsproperty`
 - Branch: `mukono-demo` (`br-aged-art-bc5duvy4`)
-- Migration head: `0039_query_path_indexes`
+- Migration head: `0040_remove_mfa_columns`
 - App database login: `kats_runtime` on the Neon pooled endpoint with `sslmode=verify-full`
 
 The Dockerfile is `deploy/render/Dockerfile`. Connect the private GitHub repository to Render, select the `perez` branch, choose Docker, set the Dockerfile path to `deploy/render/Dockerfile`, Docker context to `.`, and deploy to an approved workspace. The container listens on Render's `PORT` and serves the SPA plus `/api/v1/*`, `/healthz` and `/readyz` through one origin.
@@ -38,13 +38,15 @@ The production login screen contains a searchable selector of 11 public Mukono d
 - Staff: `owner@demo.mukono.kats.invalid`, `superadmin@demo.mukono.kats.invalid`, `manager@demo.mukono.kats.invalid`, `accountant@demo.mukono.kats.invalid`, `caretaker@demo.mukono.kats.invalid`.
 - Enabled tenant logins: `tenant001@demo.mukono.kats.invalid` through `tenant010@demo.mukono.kats.invalid`.
 - `tenant011` through `tenant100` remain disabled login identities so their linked tenant, lease and financial history is preserved.
-- Shared synthetic password: `Mukono-Synthetic-Demo-2026!`.
+- Landlord preview password: `katslandlord@2026xx`.
+- Tenant preview password: `katstenant@2026xx`.
+- Staff acceptance password is separately configured and must remain private.
 
-All identities and records are fictional. The shared password is intentionally public for preview testing and must never be reused for a real account. Do not enable public registration or connect live payments / EFRIS.
+All identities and records are fictional. The landlord and tenant passwords are intentionally public for synthetic preview testing and must never be reused for real accounts. The staff password is not public. Do not enable public registration or connect live payments / EFRIS.
 
 ## Verified database fixture
 
-The canonical branch has been independently verified after genuine Alembic execution: 59 public tables, 225 indexes, 25 non-internal triggers, 12 RLS policies, 11 FORCE-RLS tables, and the Alembic head `0039_query_path_indexes`. The synthetic data verifier previously passed with 105 user identities (15 enabled logins), 10 properties, 10 buildings, 30 floors, 120 rooms, 100 tenants, 100 active leases, 200 invoices, 143 reconciled payments, 25 maintenance requests, 20 expenses and 10 inspections. Canonical GL debit and credit totals balance at UGX 106,348,494.
+The canonical branch has been independently verified after genuine Alembic execution: 59 public tables, 225 indexes, 25 non-internal triggers, 12 RLS policies, 11 FORCE-RLS tables, and the Alembic head `0040_remove_mfa_columns`. The synthetic data verifier previously passed with 105 user identities (15 enabled logins), 10 properties, 10 buildings, 30 floors, 120 rooms, 100 tenants, 100 active leases, 200 invoices, 143 reconciled payments, 25 maintenance requests, 20 expenses and 10 inspections. Canonical GL debit and credit totals balance at UGX 106,348,494.
 
 ## Preview limitations
 
