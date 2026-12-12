@@ -147,7 +147,7 @@ deployment.
 - Email invitations require separate SMTP settings.
 ## Documentation
 
-- **[Vercel deployment](docs/VERCEL_CLIENT_PREVIEW.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Local development](docs/NATIVE_DEVELOPMENT.md)**
+- **[Authentication incident and dashboard recovery](docs/INCIDENT_2026-12-12_LOGIN_DASHBOARD_SESSION_RACE.md)** · **[Vercel deployment](docs/VERCEL_CLIENT_PREVIEW.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Local development](docs/NATIVE_DEVELOPMENT.md)**
 - **[Optional local tests](tests/README.md)**
 
 ## Ownership & license

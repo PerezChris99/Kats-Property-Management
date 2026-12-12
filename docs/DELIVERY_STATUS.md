@@ -1,6 +1,6 @@
 # Kats Property Management — truthful implementation and acceptance register
 
-**Updated:** November 11, 2026. Code is built around Flask/React/PostgreSQL and a single Ugandan property business. Implementation is reviewed against supplied blueprints, but **neither production deployment nor 100% correctness has been certified**.
+**Updated:** December 12, 2026. Code is built around Flask/React/PostgreSQL and a single Ugandan property business. Implementation is reviewed against supplied blueprints, but **neither production deployment nor 100% correctness has been certified**.
 
 | Scope | Implementation in source | Validation and remaining dependency |
 |---|---|---|
@@ -83,3 +83,10 @@ independent customer organizations; mandatory organization isolation, actual
 bank reconciliation, balanced general ledger, agency payouts, provider contracts,
 security acceptance, mobile UAT and external go-live checks remain pending.
 See [NATIONWIDE_MODERNIZATION.md](NATIONWIDE_MODERNIZATION.md).
+
+
+## Authentication incident — December 12, 2026
+
+A shared frontend session race was found in the initial `auth/me` bootstrap: an anonymous 401 could be mistaken for an expired login and clear a fresh session if the response completed after sign-in. The API transport now distinguishes anonymous probes from authenticated session expiry and retries a safe stale GET when the session cookie changes during the request. Regression coverage was added for both `OWNER` and `TENANT` login races.
+
+See [post-login dashboard session race incident](INCIDENT_2026-12-12_LOGIN_DASHBOARD_SESSION_RACE.md). The source correction is not a substitute for checking the actual Vercel domain, deployment and runtime. New-commit tests and live staff/tenant browser acceptance remain outstanding.
