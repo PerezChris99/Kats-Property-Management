@@ -66,6 +66,13 @@ function retryPause(ms, signal) {
 }
 
 async function performApi(path, options, method) {
+    // Snapshot the readable CSRF cookie before the request. A login or token
+    // refresh may replace it while an older GET is still in flight.
+    const accessSessionAtStart = cookie('csrf_access_token');
+    const notifySessionExpired = () => {
+        inflight.clear();
+        window.dispatchEvent(new Event('kats:session-expired'));
+    };
     const perform = () => {
         const headers = new Headers(options.headers);
         if (options.body && !(options.body instanceof FormData)) {
@@ -92,11 +99,31 @@ async function performApi(path, options, method) {
             response = await perform();
             if (response.status === 401 &&
                 !['auth/login', 'auth/refresh', 'auth/recover', 'auth/complete-token'].includes(path)) {
-                if (await refreshAccess()) {
-                    response = await perform();
-                } else {
-                    inflight.clear();
-                    window.dispatchEvent(new Event('kats:session-expired'));
+                const accessSessionNow = cookie('csrf_access_token');
+                if (accessSessionNow !== accessSessionAtStart) {
+                    // This response belongs to a request made before a login,
+                    // refresh or logout changed the browser session. Never let
+                    // its stale 401 invalidate the newer session.
+                    if (accessSessionNow) response = await perform();
+                } else if (accessSessionAtStart) {
+                    if (await refreshAccess()) {
+                        response = await perform();
+                    } else {
+                        const accessSessionAfterRefresh = cookie('csrf_access_token');
+                        if (accessSessionAfterRefresh &&
+                            accessSessionAfterRefresh !== accessSessionAtStart) {
+                            // A fresh login won the race while refresh was in
+                            // flight. Retry with that session instead.
+                            response = await perform();
+                        } else if (accessSessionAfterRefresh === accessSessionAtStart) {
+                            notifySessionExpired();
+                        }
+                        // If the cookie disappeared, logout won the race.
+                    }
+                } else if (path !== 'auth/me') {
+                    // An anonymous auth/me probe is normal on the login and
+                    // public pages. It must not broadcast a logout event.
+                    notifySessionExpired();
                 }
             }
         } catch (reason) {
