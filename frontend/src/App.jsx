@@ -91,6 +91,14 @@ const roles = ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'];
 const formats = (key, value) => key.endsWith('_ugx') && typeof value === 'number'
     ? 'UGX ' + value.toLocaleString('en-UG')
     : String(value ?? '—');
+function apiErrorDetails(error) {
+    const details = [error?.message || 'Unable to load workspace data'];
+    if (error?.apiPath) details.push('Endpoint: /api/v1/' + error.apiPath);
+    if (Number.isInteger(error?.httpStatus)) details.push('HTTP ' + error.httpStatus);
+    if (error?.requestId) details.push('Request ID: ' + error.requestId);
+    if (error?.failureKind) details.push('Failure: ' + error.failureKind);
+    return details.join(' · ');
+}
 function DataCell({ column, value }) {
     if (column === 'status' || column === 'is_active') {
         const state = column === 'is_active' ? (value ? 'ACTIVE' : 'DISABLED') : String(value ?? 'UNKNOWN').toUpperCase();
@@ -514,7 +522,7 @@ function Dashboard({ user }) {
         api('dashboard', { signal: controller.signal })
             .then(data => {if (!controller.signal.aborted) setSummary(data);})
             .catch(err => {if (!controller.signal.aborted)
-                setError(err.message || 'Unable to load dashboard');});
+                setError(apiErrorDetails(err));});
         return () => controller.abort();
     }, [revision]);
     useEffect(() => {
@@ -691,12 +699,12 @@ function TenantHome() {
         api('tenant/dashboard').then(result => {
             if (active) setSummary(result);
         }).catch(err => {
-            if (active) setError(err.message || 'Could not load rent summary');
+            if (active) setError(apiErrorDetails(err));
         });
         api('tenant/lease').then(result => {
             if (active) setLease(result.lease || null);
         }).catch(err => {
-            if (active) setLeaseError(err.message || 'Could not load lease');
+            if (active) setLeaseError(apiErrorDetails(err));
         }).finally(() => {if (active) setLeaseLoading(false);});
         return () => {active = false;};
     }, [reload]);
@@ -793,21 +801,6 @@ function Portal({ user, logout, systemReady }) {
     const nav = canOperate ? ['dashboard', 'properties', 'buildings', 'floors', 'rooms', 'room-placement', 'portfolio-editor', 'tenants', 'leases', 'proration', 'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging', 'assets', 'preventive-maintenance', 'disputes', 'expenses', 'expense-approvals', 'reports', 'trends', 'arrears', ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || user.role === 'ACCOUNTANT' ? ['finance-health','journal-control','general-ledger','bank-reconciliation'] : []), 'statements', 'receipts', 'mobile-money', 'efris', 'inspections', 'renewals', 'deposits', 'work-orders', 'documents', 'notifications', 'privacy-requests', 'security', ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' ? ['settings'] : []), ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' ? ['users', 'invitations', 'permissions', 'legal', 'audit', 'inquiries'] : []), ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || user.role === 'MANAGER' ? ['assignments'] : [])] : user.role === 'CARETAKER' ? ['dashboard', 'rooms', 'payments', 'utilities', 'maintenance', 'assets', 'preventive-maintenance', 'work-orders', 'inspections', 'documents', 'notifications', 'privacy-requests', 'security', 'receipts'] : ['dashboard', 'invoices', 'payments', 'utilities', 'statements', 'receipts', 'deposits', 'maintenance', 'disputes', 'inspections', 'documents', 'mobile-money', 'notifications', 'privacy-requests', 'security'];
     const viewResource = user.role === 'CARETAKER' ? CARETAKER_RESOURCES[page] : RESOURCES[page];
     const pageTitle = page.replaceAll('-', ' ').replace(/^./, c => c.toUpperCase());
-    const [readFailed, setReadFailed] = useState(false);
-    useEffect(() => {
-        setReadFailed(false);
-        const onFailure = () => {
-            setReadFailed(true);
-            try { sessionStorage.setItem('kats:workspace-recovery', 'home'); } catch {}
-        };
-        const recoverOnBack = () => navigate('/', { replace: true });
-        window.addEventListener('kats:workspace-read-error', onFailure);
-        window.addEventListener('popstate', recoverOnBack);
-        return () => {
-            window.removeEventListener('kats:workspace-read-error', onFailure);
-            window.removeEventListener('popstate', recoverOnBack);
-        };
-    }, [page, navigate]);
     return <div className="portal">
     <WorkspaceNavigation pages={nav} active={page} user={user} onLogout={logout}/>
     <div className="portal-main">
@@ -822,10 +815,6 @@ function Portal({ user, logout, systemReady }) {
         </div></div>
       </header>
       <main className="portal-content" data-view={page} key={page}>
-        {readFailed && <div className="kats-workspace-read-alert" role="alert">
-          Some workspace records could not be loaded. Check your connection.
-          <button className="outline-button small" onClick={() => navigate('/', { replace: true })}>Return to homepage</button>.
-        </div>}
         {page !== "dashboard" && page !== "more" && <WorkspaceSectionTabs pages={nav} active={page} role={user.role}/>}
         <Suspense fallback={<p className="data-loading" role="status">Opening workspace…</p>}>{page === 'more' ? <section className="page"><span className="eyebrow">YOUR WORKSPACE</span><h1>More</h1><div className="quick">{nav.map(key => <Link key={key} to={'/' + key}>{key[0].toUpperCase() + key.slice(1)}</Link>)}</div><button className="button" onClick={logout}>Sign out</button></section> : page === 'statements' && nav.includes(page) ? (user.role === 'TENANT' ? <TenantStatementSelfPage /> : <TenantStatementsPage />) :
             page === 'receipts' && nav.includes(page) ? <><ReceiptsPage />{user.role === 'TENANT' && <RentAdvances user={user}/>}</> :
@@ -895,19 +884,6 @@ export default function App() {
     useEffect(() => {
         document.getElementById('kats-boot-shell')?.remove();
     }, []);
-    useEffect(() => {
-        // A workspace data-load failure marks this tab for one safe recovery.
-        // Consume the marker on the next boot so refresh never loops.
-        try {
-            if (sessionStorage.getItem('kats:workspace-recovery') === 'home') {
-                sessionStorage.removeItem('kats:workspace-recovery');
-                if (window.location.pathname !== '/') navigate('/', { replace: true });
-            }
-        } catch {
-            // Storage can be unavailable in strict privacy modes; normal
-            // in-app recovery and the explicit homepage link still work.
-        }
-    }, [navigate]);
     useEffect(() => {
         let active = true;
         api('auth/me').then(payload => {

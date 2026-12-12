@@ -60,10 +60,17 @@ test('tokenized portal sizing, shared states and actual no-blank route recovery 
   assert.ok(charts.includes('PortfolioMetrics'));
   assert.ok(charts.includes('Invalid portfolio response'));
   assert.ok(app.includes('<Route path="*" element={<NotFoundPage/>}/>'));
-  assert.ok(app.includes("sessionStorage.setItem('kats:workspace-recovery', 'home')"));
-  assert.ok(app.includes("sessionStorage.getItem('kats:workspace-recovery') === 'home'"));
-  assert.ok(app.includes("window.addEventListener('popstate', recoverOnBack)"));
   assert.ok(app.includes("navigate('/', { replace: true })"));
+  assert.ok(!app.includes("sessionStorage.setItem('kats:workspace-recovery', 'home')"),
+    'API read failures must not create a homepage redirect marker');
+  assert.ok(!app.includes("window.addEventListener('popstate', recoverOnBack)"),
+    'workspace data failures must not hijack browser Back');
+  const apiTransport = read('lib/api.js');
+  assert.ok(!apiTransport.includes('reportWorkspaceReadError('),
+    'individual GET failures must not broadcast a workspace-wide error');
+  assert.ok(app.includes("Endpoint: /api/v1/"));
+  assert.ok(app.includes("'Request ID: ' + error.requestId"));
+  assert.ok(app.includes("'HTTP ' + error.httpStatus"));
   assert.ok(main.includes('errorElement: <RouteFailure />'));
   assert.ok(!/style=\{\{\s*(?:fontSize|padding)\s*:/.test(app), 'no inline font/padding overrides');
 });
