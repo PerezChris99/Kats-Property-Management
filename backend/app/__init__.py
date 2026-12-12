@@ -108,6 +108,16 @@ def create_app(test_config=None):
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
+    # Flask-Limiter computes optional response headers after the view returns.
+    # With the PostgreSQL-backed store this calls storage.get()/get_expiry(),
+    # while Flask-SQLAlchemy may still hold the request's only pooled connection
+    # until teardown. On small serverless pools (including pool_size=1), that
+    # second checkout deadlocks until pool_timeout and turns a successful
+    # request into HTTP 500 during response finalization. Rate-limit enforcement
+    # itself uses the durable atomic incr() before the view and remains enabled;
+    # only the optional introspection headers are disabled for katsdb storage.
+    if app.config.get("RATELIMIT_STORAGE_URI") == "katsdb://":
+        app.config["RATELIMIT_HEADERS_ENABLED"] = False
     limiter.init_app(app)
     allowed_origins = application_origins()
     CORS(app, origins=allowed_origins, supports_credentials=True, resources={r"/api/*": {"origins": allowed_origins}})
