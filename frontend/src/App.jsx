@@ -91,6 +91,14 @@ const roles = ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'];
 const formats = (key, value) => key.endsWith('_ugx') && typeof value === 'number'
     ? 'UGX ' + value.toLocaleString('en-UG')
     : String(value ?? '—');
+function apiErrorDetails(error) {
+    const details = [error?.message || 'Unable to load workspace data'];
+    if (error?.apiPath) details.push('Endpoint: /api/v1/' + error.apiPath);
+    if (Number.isInteger(error?.httpStatus)) details.push('HTTP ' + error.httpStatus);
+    if (error?.requestId) details.push('Request ID: ' + error.requestId);
+    if (error?.failureKind) details.push('Failure: ' + error.failureKind);
+    return details.join(' · ');
+}
 function DataCell({ column, value }) {
     if (column === 'status' || column === 'is_active') {
         const state = column === 'is_active' ? (value ? 'ACTIVE' : 'DISABLED') : String(value ?? 'UNKNOWN').toUpperCase();
@@ -514,7 +522,7 @@ function Dashboard({ user }) {
         api('dashboard', { signal: controller.signal })
             .then(data => {if (!controller.signal.aborted) setSummary(data);})
             .catch(err => {if (!controller.signal.aborted)
-                setError(err.message || 'Unable to load dashboard');});
+                setError(apiErrorDetails(err));});
         return () => controller.abort();
     }, [revision]);
     useEffect(() => {
@@ -691,12 +699,12 @@ function TenantHome() {
         api('tenant/dashboard').then(result => {
             if (active) setSummary(result);
         }).catch(err => {
-            if (active) setError(err.message || 'Could not load rent summary');
+            if (active) setError(apiErrorDetails(err));
         });
         api('tenant/lease').then(result => {
             if (active) setLease(result.lease || null);
         }).catch(err => {
-            if (active) setLeaseError(err.message || 'Could not load lease');
+            if (active) setLeaseError(apiErrorDetails(err));
         }).finally(() => {if (active) setLeaseLoading(false);});
         return () => {active = false;};
     }, [reload]);
