@@ -71,6 +71,9 @@ test('tokenized portal sizing, shared states and actual no-blank route recovery 
   const apiTransport = read('lib/api.js');
   assert.ok(!apiTransport.includes('reportWorkspaceReadError('),
     'individual GET failures must not broadcast a workspace-wide error');
+  assert.ok(app.includes("Endpoint: /api/v1/"));
+  assert.ok(app.includes("'Request ID: ' + error.requestId"));
+  assert.ok(app.includes("'HTTP ' + error.httpStatus"));
   assert.ok(main.includes('errorElement: <RouteFailure />'));
   assert.ok(!/style=\{\{\s*(?:fontSize|padding)\s*:/.test(app), 'no inline font/padding overrides');
 });
