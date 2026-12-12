@@ -106,3 +106,63 @@ test('static offline worker caches no private API, documents or authenticated HT
   assert.match(worker, /const SHELL = \['\/offline.html', '\/offline-reconnect.js'\]/)
   assert.doesNotMatch(worker, /\.put\(request|MAX_ASSETS/)
 })
+
+
+test('anonymous auth bootstrap does not attempt refresh or emit a session-expired event', async () => {
+  const calls = []
+  const events = setup(async url => {
+    calls.push(url)
+    return json({error:{message:'Authentication required'}}, 401)
+  }, '')
+  await assert.rejects(api('auth/me'), /Authentication required/)
+  assert.deepEqual(calls, ['/api/v1/auth/me'])
+  assert.deepEqual(events, [])
+})
+
+test('a late anonymous auth check cannot clear a successful OWNER or TENANT login', async () => {
+  for (const role of ['OWNER', 'TENANT']) {
+    let cookieValue = ''
+    let releaseAnonymousProbe
+    let signalStarted
+    const started = new Promise(resolve => { signalStarted = resolve })
+    const calls = []
+    const events = []
+    globalThis.document = {
+      get cookie() { return cookieValue }
+    }
+    globalThis.window = {
+      dispatchEvent(event) { events.push(event.type) }
+    }
+    globalThis.fetch = async (url, options) => {
+      calls.push(url)
+      if (url === '/api/v1/auth/me' &&
+          calls.filter(value => value === '/api/v1/auth/me').length === 1) {
+        signalStarted()
+        return new Promise(resolve => {
+          releaseAnonymousProbe = () => resolve(json({
+            error:{message:'Authentication required'}
+          }, 401))
+        })
+      }
+      if (url === '/api/v1/auth/login') {
+        cookieValue = 'csrf_access_token=' + role + '-access; csrf_refresh_token=' + role + '-refresh'
+        return json({user:{id:role, role}})
+      }
+      if (url === '/api/v1/auth/me') return json({user:{id:role, role}})
+      return json({error:{message:'Unexpected request: ' + url}}, 500)
+    }
+
+    const bootstrap = api('auth/me')
+    await started
+    const login = await api('auth/login', {
+      method:'POST',
+      body:JSON.stringify({email:role.toLowerCase() + '@kats.test', password:'valid-test-password'})
+    })
+    assert.equal(login.user.role, role)
+    releaseAnonymousProbe()
+    assert.deepEqual(await bootstrap, {user:{id:role, role}})
+    assert.equal(calls.filter(value => value === '/api/v1/auth/me').length, 2)
+    assert.equal(calls.includes('/api/v1/auth/refresh'), false)
+    assert.deepEqual(events, [])
+  }
+})
