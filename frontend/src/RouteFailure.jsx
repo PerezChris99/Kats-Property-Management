@@ -1,4 +1,5 @@
-import { useRouteError, Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useRouteError, Link, Navigate } from 'react-router-dom';
 
 /* React Router's data-router errorElement is a genuine render/route error
  * boundary. The UI is a functional component; no class component required.
@@ -7,6 +8,12 @@ import { useRouteError, Link } from 'react-router-dom';
 export function RouteFailure() {
   const error = useRouteError();
   const failedChunk = String(error?.message || '').toLowerCase().includes('import');
+  useEffect(() => {
+    // Replace the failed history entry so Back cannot strand the user on the
+    // same broken route. A successful app shell then rehydrates auth normally.
+    const timer = window.setTimeout(() => window.location.replace('/'), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
   return <main className="kats-fatal-page" role="alert">
     <section className="kats-fatal-inner">
       <span className="eyebrow">WORKSPACE RECOVERY</span>
@@ -15,23 +22,14 @@ export function RouteFailure() {
         'The application was updated while this page was open. Refresh to load the latest files.' :
         'An unexpected page error occurred. Your existing records have not been changed by this screen.'}</p>
       <div className="kats-error-actions">
-        <button type="button" className="button" onClick={()=>window.location.reload()}>Reload page</button>
-        <Link to="/dashboard" className="outline-button">Back to dashboard</Link>
+        <Link to="/" className="button">Go to homepage</Link>
         <Link to="/login" className="outline-button">Sign in</Link>
       </div>
     </section>
   </main>;
 }
 export function NotFoundPage() {
-  return <main className="kats-fatal-page" role="status">
-    <section className="kats-fatal-inner">
-      <span className="eyebrow">PAGE NOT FOUND · 404</span>
-      <h1>This page doesn’t exist.</h1>
-      <p>Use the dashboard or homepage to navigate to an available section.</p>
-      <div className="kats-error-actions">
-        <Link className="button" to="/dashboard">Workspace</Link>
-        <Link className="outline-button" to="/">Homepage</Link>
-      </div>
-    </section>
-  </main>;
+  // Unknown client routes are not useful destinations. Replace, don't push,
+  // so browser Back does not return the user to the same 404.
+  return <Navigate to="/" replace />;
 }

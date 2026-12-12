@@ -99,9 +99,11 @@ export function AppUpdateNotice() {
         await registration?.update().catch(() => {});
       }
     } finally {
-      // Deliberate user action: never discard in-progress forms automatically.
-      // HTML is network-first, fingerprinted assets load from the new release.
-      window.location.reload();
+      // A hard reload on a nested SPA URL can bypass the intended client
+      // route and expose a platform 404 on deployments with stale rewrites.
+      // Start the new release from the canonical app entry point instead.
+      // The server-side session is preserved; no private data is put in storage.
+      window.location.replace('/');
     }
   }
   if (!ready && !message) return null;

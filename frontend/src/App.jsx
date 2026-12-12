@@ -796,10 +796,18 @@ function Portal({ user, logout, systemReady }) {
     const [readFailed, setReadFailed] = useState(false);
     useEffect(() => {
         setReadFailed(false);
-        const onFailure = () => setReadFailed(true);
+        const onFailure = () => {
+            setReadFailed(true);
+            try { sessionStorage.setItem('kats:workspace-recovery', 'home'); } catch {}
+        };
+        const recoverOnBack = () => navigate('/', { replace: true });
         window.addEventListener('kats:workspace-read-error', onFailure);
-        return () => window.removeEventListener('kats:workspace-read-error', onFailure);
-    }, [page]);
+        window.addEventListener('popstate', recoverOnBack);
+        return () => {
+            window.removeEventListener('kats:workspace-read-error', onFailure);
+            window.removeEventListener('popstate', recoverOnBack);
+        };
+    }, [page, navigate]);
     return <div className="portal">
     <WorkspaceNavigation pages={nav} active={page} user={user} onLogout={logout}/>
     <div className="portal-main">
@@ -815,8 +823,8 @@ function Portal({ user, logout, systemReady }) {
       </header>
       <main className="portal-content" data-view={page} key={page}>
         {readFailed && <div className="kats-workspace-read-alert" role="alert">
-          Some workspace records could not be loaded. Check your connection or
-          <button className="outline-button small" onClick={() => window.location.reload()}>Reload this page</button>.
+          Some workspace records could not be loaded. Check your connection.
+          <button className="outline-button small" onClick={() => navigate('/', { replace: true })}>Return to homepage</button>.
         </div>}
         {page !== "dashboard" && page !== "more" && <WorkspaceSectionTabs pages={nav} active={page} role={user.role}/>}
         <Suspense fallback={<p className="data-loading" role="status">Opening workspace…</p>}>{page === 'more' ? <section className="page"><span className="eyebrow">YOUR WORKSPACE</span><h1>More</h1><div className="quick">{nav.map(key => <Link key={key} to={'/' + key}>{key[0].toUpperCase() + key.slice(1)}</Link>)}</div><button className="button" onClick={logout}>Sign out</button></section> : page === 'statements' && nav.includes(page) ? (user.role === 'TENANT' ? <TenantStatementSelfPage /> : <TenantStatementsPage />) :
@@ -887,6 +895,19 @@ export default function App() {
     useEffect(() => {
         document.getElementById('kats-boot-shell')?.remove();
     }, []);
+    useEffect(() => {
+        // A workspace data-load failure marks this tab for one safe recovery.
+        // Consume the marker on the next boot so refresh never loops.
+        try {
+            if (sessionStorage.getItem('kats:workspace-recovery') === 'home') {
+                sessionStorage.removeItem('kats:workspace-recovery');
+                if (window.location.pathname !== '/') navigate('/', { replace: true });
+            }
+        } catch {
+            // Storage can be unavailable in strict privacy modes; normal
+            // in-app recovery and the explicit homepage link still work.
+        }
+    }, [navigate]);
     useEffect(() => {
         let active = true;
         api('auth/me').then(payload => {

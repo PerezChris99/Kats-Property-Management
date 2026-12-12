@@ -17,7 +17,8 @@ test('release discovery is generated from the exact build artifact, not from opt
   assert.ok(update.includes("response.headers.get('content-type')"));
   assert.ok(update.includes('navigator.serviceWorker.getRegistration()'));
   assert.ok(update.includes('registration?.update()'));
-  assert.ok(update.includes('window.location.reload()'), 'user explicitly applies update');
+  assert.ok(update.includes("window.location.replace('/')"), 'update activation returns to the canonical app entry point');
+  assert.ok(!update.includes('window.location.reload()'), 'never hard-reload a nested SPA route');
   assert.ok(update.includes('setReady(newer)'));
 });
 

@@ -60,6 +60,10 @@ test('tokenized portal sizing, shared states and actual no-blank route recovery 
   assert.ok(charts.includes('PortfolioMetrics'));
   assert.ok(charts.includes('Invalid portfolio response'));
   assert.ok(app.includes('<Route path="*" element={<NotFoundPage/>}/>'));
+  assert.ok(app.includes("sessionStorage.setItem('kats:workspace-recovery', 'home')"));
+  assert.ok(app.includes("sessionStorage.getItem('kats:workspace-recovery') === 'home'"));
+  assert.ok(app.includes("window.addEventListener('popstate', recoverOnBack)"));
+  assert.ok(app.includes("navigate('/', { replace: true })"));
   assert.ok(main.includes('errorElement: <RouteFailure />'));
   assert.ok(!/style=\{\{\s*(?:fontSize|padding)\s*:/.test(app), 'no inline font/padding overrides');
 });
