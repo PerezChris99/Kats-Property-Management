@@ -67,8 +67,11 @@ def test_guarded_neon_demo_never_auto_creates_business_tables(monkeypatch):
 
 
 
-def test_postgres_rate_limit_storage_disables_response_header_reads_without_disabling_limits():
+def test_postgres_rate_limit_storage_disables_response_header_reads_without_disabling_limits(monkeypatch):
     from app import create_app
+    # App construction normally checks storage connectivity; this test covers
+    # configuration selection without requiring a live PostgreSQL server.
+    monkeypatch.setattr(PostgresRateLimitStorage, "check", lambda self: True)
 
     application = create_app({
         "TESTING": True,
