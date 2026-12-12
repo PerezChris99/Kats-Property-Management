@@ -133,12 +133,15 @@ async function performApi(path, options, method) {
                 await retryPause(180 * (2 ** attempt), options.signal);
                 continue;
             }
-            if (!networkAvailable()) {
-                throw new Error('You are offline. Reconnect and retry the request.');
-            }
-            if (reason instanceof DOMException && reason.name === 'TimeoutError')
-                throw new Error('Request timed out. Check your connection and retry.');
-            throw new Error('Unable to connect. Check your network and try again.');
+            const error = !networkAvailable()
+                ? new Error('You are offline. Reconnect and retry the request.')
+                : reason instanceof DOMException && reason.name === 'TimeoutError'
+                    ? new Error('Request timed out. Check your connection and retry.')
+                    : new Error('Unable to connect. Check your network and try again.');
+            error.apiPath = path;
+            error.failureKind = !networkAvailable() ? 'offline'
+                : reason instanceof DOMException && reason.name === 'TimeoutError' ? 'timeout' : 'network';
+            throw error;
         }
         // Service unavailable / gateway timeout may be temporary, but do not
         // retry 401/403/409/429 or any financial/other mutation.
@@ -161,6 +164,8 @@ async function performApi(path, options, method) {
             ? serverMessage
             : 'Request failed (' + response.status + ')');
         error.httpStatus = response.status;
+        error.apiPath = path;
+        error.requestId = response.headers.get('X-Request-ID') || '';
         throw error;
     }
     // All dashboard aggregates bypass completed-data caching. A successful
@@ -173,18 +178,9 @@ async function performApi(path, options, method) {
     }
     return payload;
 }
-function reportWorkspaceReadError(task) {
-    return task.catch(error => {
-        // Even when an individual page forgets its error state, the workspace
-        // shell can show a visible recovery message for failed private reads.
-        if (!(error instanceof DOMException && error.name === 'AbortError')
-            && error.httpStatus !== 401
-            && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-            window.dispatchEvent(new Event('kats:workspace-read-error'));
-        }
-        throw error;
-    });
-}
+// Read failures stay local to the feature that owns the request. A global
+// failure broadcast made optional widgets capable of raising a workspace-wide
+// error and sending otherwise-authenticated users away from their dashboard.
 export async function api(path, options = {}) {
     validatePath(path);
     const method = (options.method || 'GET').toUpperCase();
@@ -194,15 +190,13 @@ export async function api(path, options = {}) {
     }
     // Only coalesce plain GETs; preserve distinct abort signals or headers.
     if (options.signal || options.headers || options.body) {
-        return path.startsWith('auth/') ? performApi(path, options, method)
-            : reportWorkspaceReadError(performApi(path, options, method));
+        return performApi(path, options, method);
     }
     const key = path;
     const existing = inflight.get(key);
     if (existing)
         return existing;
-    const pending = (path.startsWith('auth/') ? performApi(path, options, method)
-        : reportWorkspaceReadError(performApi(path, options, method))).finally(() => {
+    const pending = performApi(path, options, method).finally(() => {
         if (inflight.get(key) === pending)
             inflight.delete(key);
     });

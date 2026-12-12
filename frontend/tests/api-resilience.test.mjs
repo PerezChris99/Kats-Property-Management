@@ -166,3 +166,26 @@ test('a late anonymous auth check cannot clear a successful OWNER or TENANT logi
     assert.deepEqual(events, [])
   }
 })
+
+test('ordinary GET failures remain local and carry safe endpoint diagnostics', async () => {
+  const events = setup(async () => json({error:{message:'Database unavailable'}}, 503));
+  await assert.rejects(api('dashboard'), error => {
+    assert.equal(error.httpStatus, 503);
+    assert.equal(error.apiPath, 'dashboard');
+    assert.equal(typeof error.requestId, 'string');
+    assert.equal(error.message, 'Database unavailable');
+    return true;
+  });
+  assert.deepEqual(events, [], 'a failed GET must not broadcast a global workspace failure');
+});
+
+test('network failures identify the relative API endpoint without exposing request secrets', async () => {
+  setup(async () => { throw new Error('private connection string'); });
+  await assert.rejects(api('tenant/dashboard'), error => {
+    assert.equal(error.apiPath, 'tenant/dashboard');
+    assert.equal(error.failureKind, 'network');
+    assert.equal(error.message, 'Unable to connect. Check your network and try again.');
+    assert.equal(error.message.includes('private connection string'), false);
+    return true;
+  });
+});
