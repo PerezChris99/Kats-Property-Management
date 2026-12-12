@@ -32,18 +32,4 @@ export function NotFoundPage() {
   // Unknown client routes are not useful destinations. Replace, don't push,
   // so browser Back does not return the user to the same 404.
   return <Navigate to="/" replace />;
-
-  /* Kept as a visual reference for the dedicated 404 design if a future
-     public not-found route is intentionally introduced. */
-  return <main className="kats-fatal-page" role="status">
-    <section className="kats-fatal-inner">
-      <span className="eyebrow">PAGE NOT FOUND · 404</span>
-      <h1>This page doesn’t exist.</h1>
-      <p>Use the dashboard or homepage to navigate to an available section.</p>
-      <div className="kats-error-actions">
-        <Link className="button" to="/dashboard">Workspace</Link>
-        <Link className="outline-button" to="/">Homepage</Link>
-      </div>
-    </section>
-  </main>;
 }
