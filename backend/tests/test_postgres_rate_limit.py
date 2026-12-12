@@ -64,3 +64,26 @@ def test_guarded_neon_demo_never_auto_creates_business_tables(monkeypatch):
     monkeypatch.delenv("KATS_NEON_SETUP",raising=False)
     with pytest.raises(RuntimeError,match="KATS_NEON_SETUP"):
         script.verify_environment()
+
+
+
+def test_postgres_rate_limit_storage_disables_response_header_reads_without_disabling_limits(monkeypatch):
+    from app import create_app
+    # App construction normally checks storage connectivity; this test covers
+    # configuration selection without requiring a live PostgreSQL server.
+    monkeypatch.setattr(PostgresRateLimitStorage, "check", lambda self: True)
+
+    application = create_app({
+        "TESTING": True,
+        "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
+        "RATELIMIT_STORAGE_URI": "katsdb://",
+        "RATELIMIT_ENABLED": True,
+    })
+    try:
+        assert application.config["RATELIMIT_STORAGE_URI"] == "katsdb://"
+        assert application.config["RATELIMIT_ENABLED"] is True
+        assert application.config["RATELIMIT_HEADERS_ENABLED"] is False
+    finally:
+        from app.extensions import db
+        with application.app_context():
+            db.engine.dispose()
