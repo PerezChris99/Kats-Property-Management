@@ -8,7 +8,7 @@ from flask import Flask, jsonify, request, abort, g
 from flask_cors import CORS
 from sqlalchemy import text
 from werkzeug.exceptions import HTTPException
-from .config import Config, application_origins, configured_origins, validate_production_config
+from .config import Config, configured_origins, cors_origins, validate_production_config
 from .extensions import db, migrate, jwt, limiter
 from . import postgres_rate_limit  # noqa: F401 - registers shared katsdb:// with limits
 
@@ -119,8 +119,17 @@ def create_app(test_config=None):
     if app.config.get("RATELIMIT_STORAGE_URI") == "katsdb://":
         app.config["RATELIMIT_HEADERS_ENABLED"] = False
     limiter.init_app(app)
-    allowed_origins = application_origins()
-    CORS(app, origins=allowed_origins, supports_credentials=True, resources={r"/api/*": {"origins": allowed_origins}})
+    # The API is intentionally CORS-readable from any origin. Do not grant
+    # cross-origin cookie credentials: JWT sessions remain same-origin and
+    # unsafe authenticated requests still require the JWT CSRF token.
+    api_cors_origins = cors_origins()
+    CORS(
+        app,
+        origins=api_cors_origins,
+        supports_credentials=False,
+        send_wildcard=True,
+        resources={r"/api/*": {"origins": api_cors_origins}},
+    )
 
     @app.before_request
     def validate_request():
@@ -132,11 +141,8 @@ def create_app(test_config=None):
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             if request.is_json and request.content_length and request.content_length > app.config["JSON_MAX_BYTES"]:
                 abort(413, description="JSON request exceeds configured limit")
-            origin = request.headers.get("Origin")
-            # Browser mutations with an Origin must originate from an explicitly
-            # approved frontend, even when the endpoint itself is public.
-            if origin and origin not in allowed_origins:
-                abort(403, description="Origin not allowed")
+            # Cross-origin requests are permitted by the API CORS policy.
+            # Cookie-authenticated mutations still require the JWT CSRF token.
             if request.content_length and request.content_length > 0 and not request.is_json:
                 abort(415, description="Mutations require application/json")
         return None
