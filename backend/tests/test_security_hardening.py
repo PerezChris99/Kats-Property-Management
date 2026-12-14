@@ -71,6 +71,26 @@ def test_api_cors_allows_any_origin_without_cookie_credentials(app):
     assert "Access-Control-Allow-Credentials" not in response.headers
 
 
+
+def test_all_flask_operational_routes_allow_any_origin_without_credentials(app):
+    client=app.test_client()
+    origin="https://integration.example"
+
+    for path in ("/healthz", "/readyz"):
+        response=client.get(path, headers={"Origin":origin})
+        assert response.status_code==200
+        assert response.headers["Access-Control-Allow-Origin"]=="*"
+        assert "Access-Control-Allow-Credentials" not in response.headers
+
+        preflight=client.options(path, headers={
+            "Origin":origin,
+            "Access-Control-Request-Method":"GET",
+        })
+        assert preflight.status_code==200
+        assert preflight.headers["Access-Control-Allow-Origin"]=="*"
+        assert "Access-Control-Allow-Credentials" not in preflight.headers
+
+
 def test_api_mutations_accept_any_origin_but_still_require_jwt_csrf(app):
     owner=create_user("cors-owner@kats.test","OWNER")
     client=auth_client(app,owner)

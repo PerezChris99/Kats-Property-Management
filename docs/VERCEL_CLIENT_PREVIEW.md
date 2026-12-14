@@ -20,10 +20,15 @@ Use this exact hostname:
 
 In the existing Vercel project, open **Settings → Domains** and add
 `katspropertymanagement.vercel.app`. Set it as the production domain.
-The API permits browser CORS requests from all origins, without allowing
-cross-origin cookie credentials. Authentication remains cookie-based and
-CSRF-protected on the same origin. `CORS_ORIGINS` remains an explicit trusted-host
-configuration value; it is not the API CORS allowlist.
+All Flask responses (API endpoints, `/healthz` and `/readyz`) return wildcard
+CORS access for any browser origin, without credentialed cross-origin cookies.
+The React application itself remains directly accessible at the public HTTPS
+hostname from any network; normal page navigation does not require CORS.
+Authenticated browser sessions remain cookie-based, same-origin and CSRF-protected.
+An external website can make unauthenticated cross-origin requests, but cannot
+reuse a KATS login session through wildcard CORS. Do not switch on
+`Access-Control-Allow-Credentials` for arbitrary origins. `CORS_ORIGINS` and
+`TRUSTED_HOSTS` remain explicit host-validation settings, not CORS allowlists.
 
 ## Database
 
