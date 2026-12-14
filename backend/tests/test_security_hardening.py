@@ -53,12 +53,44 @@ def test_protected_mutation_endpoints_require_authentication(app):
     assert inspected>=30
 
 
+def test_api_cors_allows_any_origin_without_cookie_credentials(app):
+    client=app.test_client()
+    hostile_origin="https://attacker.example"
+    preflight=client.options("/api/v1/auth/login",headers={
+        "Origin":hostile_origin,
+        "Access-Control-Request-Method":"POST",
+        "Access-Control-Request-Headers":"content-type,x-csrf-token",
+    })
+    assert preflight.status_code==200
+    assert preflight.headers["Access-Control-Allow-Origin"]=="*"
+    assert "Access-Control-Allow-Credentials" not in preflight.headers
+
+    response=client.get("/api/v1/auth/me",headers={"Origin":hostile_origin})
+    assert response.status_code==401
+    assert response.headers["Access-Control-Allow-Origin"]=="*"
+    assert "Access-Control-Allow-Credentials" not in response.headers
+
+
+def test_api_mutations_accept_any_origin_but_still_require_jwt_csrf(app):
+    owner=create_user("cors-owner@kats.test","OWNER")
+    client=auth_client(app,owner)
+    response=client.post(
+        "/api/v1/properties",
+        headers={"Origin":"https://attacker.example"},
+        json={},
+    )
+    assert response.status_code in (401,422)
+    assert response.headers["Access-Control-Allow-Origin"]=="*"
+    assert "Access-Control-Allow-Credentials" not in response.headers
+
+
 def test_api_rejects_invalid_origin_media_type_and_oversized_json(app):
     client=app.test_client()
     hostile=client.post("/api/v1/auth/login",json={"email":"test@kats.test","password":"a"},
                        headers={"Origin":"https://attacker.example"})
-    assert hostile.status_code==403
-    assert "Access-Control-Allow-Origin" not in hostile.headers
+    assert hostile.status_code != 403
+    assert hostile.headers["Access-Control-Allow-Origin"]=="*"
+    assert "Access-Control-Allow-Credentials" not in hostile.headers
     wrong_type=client.post("/api/v1/auth/login",data="email=a&password=b",
                            content_type="application/x-www-form-urlencoded")
     assert wrong_type.status_code==415
