@@ -75,6 +75,12 @@ The source review confirmed the following:
 5. **Response isolation:** private API responses remain `no-store`; the service worker bypasses API paths; frame restrictions and same-origin resource policy remain in place.
 6. **Operational visibility:** `/healthz` and `/readyz` are now cross-origin readable. They expose status only, not database credentials or query diagnostics. Keep their response bodies free of sensitive information.
 
+
+
+## Additional security observation outside the CORS change
+
+The repository metadata reported `private: false` during this audit, while the production security guidance says the source repository must remain private and the product is described as proprietary. This means the full source and its Git history are publicly readable. It does not prove that a live secret is present, but it materially increases exposure if any credential was ever committed. No repository-visibility change was made as part of this incident work. Confirm whether public visibility is intentional; otherwise make the repository private and audit/rotate any credentials that may have appeared in its history.
+
 ## Verification boundary
 
 - The GitHub merge and Vercel deployment status for the production commit were confirmed.
