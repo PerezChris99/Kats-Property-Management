@@ -64,6 +64,15 @@ def application_origins():
     ]
 
 
+def cors_origins():
+    """Allow every browser origin to call the API without cross-origin cookies.
+
+    Credentialed cross-origin access remains disabled. Authentication continues
+    to use same-origin secure cookies and JWT CSRF protection.
+    """
+    return ["*"]
+
+
 class Config:
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", "sqlite:///local-dev.sqlite3")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
