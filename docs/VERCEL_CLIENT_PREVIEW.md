@@ -30,6 +30,18 @@ reuse a KATS login session through wildcard CORS. Do not switch on
 `Access-Control-Allow-Credentials` for arbitrary origins. `CORS_ORIGINS` and
 `TRUSTED_HOSTS` remain explicit host-validation settings, not CORS allowlists.
 
+The frontend transport intentionally calls relative `/api/v1/` paths with
+`credentials: "same-origin"`. This keeps the shipped UI and API on the canonical
+KATS hostname. CORS does not make a separately hosted copy of the frontend
+automatically call the KATS API, does not provide third-party cookie sessions,
+and does not permit iframe embedding (`X-Frame-Options: DENY` and
+`frame-ancestors 'none'` remain enabled). The Vercel response configuration applies `X-Frame-Options: DENY` and
+`Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`
+to prevent untrusted framing while allowing ordinary top-level navigation.
+A separately hosted authenticated client needs a designed token-based
+integration, not credentialed wildcard CORS.
+See [the incident record and audit](INCIDENT_2026-12-14_CORS_GLOBAL_ACCESS.md).
+
 ## Database
 
 The app uses the isolated Neon database `katsproperty` on the
