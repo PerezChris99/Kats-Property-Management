@@ -119,16 +119,17 @@ def create_app(test_config=None):
     if app.config.get("RATELIMIT_STORAGE_URI") == "katsdb://":
         app.config["RATELIMIT_HEADERS_ENABLED"] = False
     limiter.init_app(app)
-    # The API is intentionally CORS-readable from any origin. Do not grant
-    # cross-origin cookie credentials: JWT sessions remain same-origin and
-    # unsafe authenticated requests still require the JWT CSRF token.
-    api_cors_origins = cors_origins()
+    # Every Flask response (API, health and readiness) is CORS-readable
+    # from any origin. Never enable cross-origin cookie credentials here:
+    # authenticated sessions remain same-origin and unsafe mutations still
+    # require the JWT CSRF token. The wildcard is for public cross-origin
+    # browser access, not a grant of authenticated user privileges.
+    allowed_cors_origins = cors_origins()
     CORS(
         app,
-        origins=api_cors_origins,
+        origins=allowed_cors_origins,
         supports_credentials=False,
         send_wildcard=True,
-        resources={r"/api/*": {"origins": api_cors_origins}},
     )
 
     @app.before_request
