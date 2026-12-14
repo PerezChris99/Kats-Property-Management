@@ -15,6 +15,14 @@ def configure(monkeypatch):
     monkeypatch.setenv("CORS_ORIGINS","https://kats.example.test")
     monkeypatch.setenv("PUBLIC_REGISTRATION_ENABLED","false")
 
+def test_api_cors_policy_allows_every_origin_without_credentials(monkeypatch):
+    from app.config import cors_origins
+
+    configure(monkeypatch)
+    assert cors_origins() == ["*"]
+    validate_production_config()
+
+
 def test_approved_client_review_origin_is_pinned_in_production(monkeypatch):
     from app.config import APPROVED_CLIENT_REVIEW_ORIGIN, configured_origins
 
