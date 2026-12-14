@@ -54,7 +54,7 @@ If a future product requirement calls for a separately hosted third-party fronte
 
 ### Embedding the application
 
-The application is not configured for cross-origin iframe embedding. Responses retain `X-Frame-Options: DENY` and a `Content-Security-Policy` with `frame-ancestors 'none'`. Normal top-level navigation to the public KATS HTTPS hostname remains supported. Embedding is a separate security decision and is not enabled by CORS.
+The application is not intended for cross-origin iframe embedding. The live audit found that Flask API responses already returned `X-Frame-Options: DENY` and a CSP with `frame-ancestors 'none'`, but the Vercel-served frontend document did not return either header. The follow-up change in this branch adds page-wide Vercel response headers for `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`. This closes the frontend/API security-header gap while preserving normal top-level navigation. Verify the deployed homepage and `/login` response headers after rollout.
 
 ## Configuration distinction
 
@@ -72,7 +72,7 @@ The source review confirmed the following:
 2. **Authentication:** the main API's `roles()` decorator applies `@jwt_required()`, checks active-account/session-version state, and enforces role and database permission grants. Other API blueprints are included in the route-map authorization tests.
 3. **Route-coverage tests:** `backend/tests/test_security_hardening.py` iterates registered `/api/v1/` routes and checks unauthenticated GET and mutation access, with explicit exceptions for intended public endpoints. It also checks wildcard CORS, absence of credentialed CORS headers, API mutation CSRF behaviour, and CORS on health/readiness routes.
 4. **Frontend transport:** `frontend/src/lib/api.js` remains same-origin and does not accept caller-controlled absolute API URLs. This is correct for the current single-host Vercel deployment but does not provide an external-hosted frontend integration.
-5. **Response isolation:** private API responses remain `no-store`; the service worker bypasses API paths; frame restrictions and same-origin resource policy remain in place.
+5. **Response isolation:** private API responses remain `no-store`; the service worker bypasses API paths. The previous frontend document lacked frame-protection headers; the Vercel header change in this branch applies the same frame-denial policy to the web responses. Verify this after deployment.
 6. **Operational visibility:** `/healthz` and `/readyz` are now cross-origin readable. They expose status only, not database credentials or query diagnostics. Keep their response bodies free of sensitive information.
 
 
