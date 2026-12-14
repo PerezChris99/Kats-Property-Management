@@ -35,8 +35,11 @@ The frontend transport intentionally calls relative `/api/v1/` paths with
 KATS hostname. CORS does not make a separately hosted copy of the frontend
 automatically call the KATS API, does not provide third-party cookie sessions,
 and does not permit iframe embedding (`X-Frame-Options: DENY` and
-`frame-ancestors 'none'` remain enabled). A separately hosted authenticated
-client needs a designed token-based integration, not credentialed wildcard CORS.
+`frame-ancestors 'none'` remain enabled). The Vercel response configuration applies `X-Frame-Options: DENY` and
+`Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`
+to prevent untrusted framing while allowing ordinary top-level navigation.
+A separately hosted authenticated client needs a designed token-based
+integration, not credentialed wildcard CORS.
 See [the incident record and audit](INCIDENT_2026-12-14_CORS_GLOBAL_ACCESS.md).
 
 ## Database
