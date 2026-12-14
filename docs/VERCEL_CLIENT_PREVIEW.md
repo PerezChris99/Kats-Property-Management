@@ -38,6 +38,8 @@ and does not permit iframe embedding (`X-Frame-Options: DENY` and
 `frame-ancestors 'none'` remain enabled). The Vercel response configuration applies `X-Frame-Options: DENY` and
 `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`
 to prevent untrusted framing while allowing ordinary top-level navigation.
+The root URL `/` has a separate exact header rule because the catch-all matcher
+did not cover the literal homepage response in production.
 A separately hosted authenticated client needs a designed token-based
 integration, not credentialed wildcard CORS.
 See [the incident record and audit](INCIDENT_2026-12-14_CORS_GLOBAL_ACCESS.md).
