@@ -10,10 +10,18 @@
 - React escaping, stale-request cancellation, in-flight GET coalescing, transient GET-only retries and no automatic mutation replay; no persistent caching of tenant data; bounded static-only PWA caching.
 - Container ignore rules exclude local databases, secrets and test artifacts. CI scans current tracked text for high-confidence credentials.
 
+## CORS policy and operator configuration
+
+The active Flask CORS policy is global and non-credentialed: every Flask response can be read by browser code from any origin. The application does not emit `Access-Control-Allow-Credentials: true`. This does not bypass JWT authentication, role permissions, CSRF validation, request validation, or rate limits.
+
+The frontend and API are deployed on one KATS hostname. The frontend uses relative `/api/v1/` paths and same-origin cookies. Wildcard CORS does not make the private cookie session available to an unrelated third-party website, nor does it make the React app iframe-embeddable. The app retains `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
+
+**Important naming detail:** `CORS_ORIGINS` is a historical environment-variable name. It is retained as an explicit HTTPS host-trust input used to build/validate Flask `TRUSTED_HOSTS`; it is not the browser CORS allowlist. The browser CORS allowlist is the separate `cors_origins()` policy, currently `["*"]`. Never set `CORS_ORIGINS=*`. See [the 14 December 2026 CORS incident and audit](INCIDENT_2026-12-14_CORS_GLOBAL_ACCESS.md) for the full behaviour, security boundary, and verification checklist.
+
 ## Production operator requirements
 1. **Keep the GitHub repository private.** A license cannot make publicly published source confidential. Audit collaborators/forks and rotate keys exposed in any past commit.
 2. Use a trusted HTTPS-terminating reverse proxy. Only enable TRUST_PROXY_HEADERS when an audited proxy overwrites forwarded headers. Validate the actual client IP through HostWares/CDN, or per-IP rate limits may throttle an entire shared proxy.
-3. Configure strong unique application/JWT secrets, COOKIE_SECURE=true, the explicit HTTPS `CORS_ORIGINS`/`TRUSTED_HOSTS` values required for host validation, PostgreSQL, Redis, application URL and controlled provider feature flags. `CORS_ORIGINS` is not a browser CORS allowlist: Flask responses allow all origins without cookies. Authenticated browser sessions remain same-origin. Do not turn on real payment/fiscal integrations without acceptance.
+3. Configure strong unique application/JWT secrets, COOKIE_SECURE=true, the explicit HTTPS `CORS_ORIGINS`/`TRUSTED_HOSTS` values required for host validation, PostgreSQL, Redis, application URL and controlled provider feature flags. Despite its historical name, `CORS_ORIGINS` is a host-trust setting, not a browser CORS allowlist. Authenticated browser sessions remain same-origin. Do not turn on real payment/fiscal integrations without acceptance.
 4. Database capacity: maximum API DB connections equal Gunicorn worker count times (DB_POOL_SIZE + DB_MAX_OVERFLOW), plus separate Celery, migration and admin sessions. Default 2 x (5+2) gives at most 14 API connections. Monitor real workloads before raising limits.
 5. Apply new indexes to staging first, inspect query plans and consider CONCURRENTLY for large live tables. Indexes cost write throughput and storage; tune based on actual query profiles.
 6. Use a separate least-privilege PostgreSQL runtime role without SUPERUSER/BYPASSRLS or schema ownership, with only necessary table grants. Seven core tables must have FORCE RLS and the correct policies before launch; execute the documented security and read-only release preflights. Other tables still depend on API object checks and database grants. Migrations require a distinct privileged role.
