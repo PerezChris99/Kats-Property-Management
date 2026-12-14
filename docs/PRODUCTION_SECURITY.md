@@ -12,7 +12,7 @@
 
 ## CORS policy and operator configuration
 
-The active Flask CORS policy is global and non-credentialed: every Flask response can be read by browser code from any origin. The application does not emit `Access-Control-Allow-Credentials: true`. This does not bypass JWT authentication, role permissions, CSRF validation, request validation, or rate limits.
+The active Flask CORS policy is global and non-credentialed: every Flask response can be read by browser code from any origin. The application does not emit `Access-Control-Allow-Credentials: true`. This does not bypass JWT authentication, role permissions, CSRF validation, request validation, or rate limits. Vercel also applies `X-Frame-Options: DENY` and a CSP `frame-ancestors 'none'` policy to web and API responses; the CSP additionally disables objects and restricts the base URL.
 
 The frontend and API are deployed on one KATS hostname. The frontend uses relative `/api/v1/` paths and same-origin cookies. Wildcard CORS does not make the private cookie session available to an unrelated third-party website, nor does it make the React app iframe-embeddable. The app retains `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
 
