@@ -20,8 +20,10 @@ Use this exact hostname:
 
 In the existing Vercel project, open **Settings → Domains** and add
 `katspropertymanagement.vercel.app`. Set it as the production domain.
-The backend allowlist and environment sample are already configured for
-this exact HTTPS origin. Do not use a wildcard origin.
+The API permits browser CORS requests from all origins, without allowing
+cross-origin cookie credentials. Authentication remains cookie-based and
+CSRF-protected on the same origin. `CORS_ORIGINS` remains an explicit trusted-host
+configuration value; it is not the API CORS allowlist.
 
 ## Database
 
