@@ -3,7 +3,7 @@
 **Reported:** 18 December 2026  
 **Affected areas:** desktop PWA install control; password sign-in and authenticated API access  
 **Code branch:** `fix/pwa-reinstall-and-login-schema-incident`  
-**Status:** PWA source correction committed; login schema mismatch diagnosed and the full Alembic chain applied to `mukono-demo`; schema and RLS structure verified; live application authentication acceptance remains outstanding.
+**Status:** PWA source correction committed; full Alembic chain applied to `mukono-demo`; schema, RLS and restricted runtime ACLs verified; frontend/backend CI and Vercel preview checks passed; deployed runtime target and live authentication acceptance remain outstanding.
 
 ## 1. PWA installation state
 
@@ -58,7 +58,12 @@ The command output confirmed the ordered upgrade from `0040_remove_mfa_columns` 
 - `alembic_version = 0049_merge_client_revision_heads`
 - `users.profile_photo_document_id` exists
 - Every table and column called out in the original migration gap (communications, QuickBooks, utility charges, property type, work-order quotation fields, lease termination link, payment charge type and EFRIS payment link) exists
-- Row-level security is both enabled and forced on `documents`, the new QuickBooks tables and tenant communications tables; expected policies are present on those relations
+- Row-level security is both enabled and forced on `documents`, tenants, leases, invoices, payments, maintenance requests, notifications, the new QuickBooks tables and tenant communications tables; policies are present on all inspected relations
+- The restricted `kats_runtime` role can log in, is not superuser, cannot create databases or roles, does not inherit roles, does not bypass RLS, has no role memberships, and has `USAGE` (not `CREATE`) on schema `public`
+- The `kats_runtime` role has SELECT/INSERT/UPDATE/DELETE on all 66 public tables; no current public sequences exist
+- Default table and sequence privileges created by `katsproperty_owner` grant the corresponding runtime rights to `kats_runtime`
+
+These are read-only catalog checks through the Neon inspection connection. They verify the role flags and ACL metadata but are not a separate authenticated database session using the deployed API's secret.
 
 **Conclusion:** the confirmed schema-version mismatch has been repaired on `mukono-demo`. This removes the specific undefined-column failure caused by the missing profile-photo field. It does **not yet prove** that the deployed app is pointing at this branch, that its runtime database role has correct least-privilege grants, or that login, refresh, logout and tenant isolation work end-to-end. Keep the application authentication incident open until those checks pass.
 
@@ -106,7 +111,7 @@ A successful `db upgrade` command alone is not acceptance. Verify all of the fol
 6. Refresh rotates the refresh token, and logout revokes the session.
 7. Repeat login and workspace reads with one approved staff account and one approved tenant account. Confirm tenant isolation and PostgreSQL RLS remain active.
 
-Do not mark login fixed until these live checks pass. The schema migration itself is now complete and independently verified on `mukono-demo`; the remaining acceptance items are application/runtime checks, not another Alembic upgrade. If login still fails after the schema reaches 0049, capture the HTTP status, response body with personal data redacted, `X-Request-ID`, and matching server log entry. Never record passwords, cookie values, JWTs or full database URLs.
+Do not mark login fixed until these live checks pass. The schema migration, runtime-role flags, table grants, default privileges and inspected RLS settings are now verified on `mukono-demo`; the remaining acceptance items are deployment-target and application/runtime checks, not another Alembic upgrade. If login still fails after the schema reaches 0049, capture the HTTP status, response body with personal data redacted, `X-Request-ID`, and matching server log entry. Never record passwords, cookie values, JWTs or full database URLs.
 
 ## 3. Regression coverage and verification boundary
 
