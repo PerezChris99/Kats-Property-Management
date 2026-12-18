@@ -642,7 +642,16 @@ def invoices():
     query = bounded_search(query, Invoice.invoice_number)
     results = list_page(Invoice, query.order_by(Invoice.created_at.desc(), Invoice.id.desc()))
     fields = ("id", "invoice_number", "lease_id", "tenant_id", "period_start", "period_end", "due_date", "total_ugx", "paid_ugx", "credit_ugx", "status")
-    return jsonify(items=[serialize(inv, *fields) for inv in results.items], total=results.total,
+    tenant_names = {
+        tenant_id: full_name for tenant_id, full_name in db.session.query(
+            Tenant.id, Tenant.full_name
+        ).filter(Tenant.id.in_({inv.tenant_id for inv in results.items})).all()
+    } if results.items else {}
+    items = [
+        {**serialize(inv, *fields), "tenant_name": tenant_names.get(inv.tenant_id)}
+        for inv in results.items
+    ]
+    return jsonify(items=items, total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
 
 @api.post("/invoices")
@@ -669,7 +678,9 @@ def add_invoice(user):
                 return fail("Line quantity must be a positive integer")
             price = ugx(line.get("unit_price_ugx"))
             kind = required_string(line, "charge_type", 40).upper()
-            if kind not in {"RENT","WATER","ELECTRICITY","GARBAGE","PARKING","CLEANING","DAMAGE","LATE_FEE","MISCELLANEOUS"}:
+            if kind not in {"RENT","WATER","ELECTRICITY","GARBAGE","INTERNET",
+                            "SECURITY_DEPOSIT","MAINTENANCE","PARKING","CLEANING",
+                            "DAMAGE","LATE_FEE","MISCELLANEOUS"}:
                 return fail("Unsupported invoice charge type")
             description = required_string(line, "description", 300)
             amount = quantity * price
