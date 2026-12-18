@@ -194,12 +194,39 @@ def create_work_order(user, request_id):
     return jsonify(work_order=serialize(work, "id", "status", "request_id")), 201
 
 @extra_api.post("/work-orders/<work_id>/quote")
-@jwt_required()
-def submit_work_order_quote():
-    user = current_user()
-    if user.role not in {"OWNER", "MANAGER", "SUPER_ADMIN"}:
-        abort(403)
-    return fail("Use the work-order creation form to attach a verified quotation", 409)
+@roles("OWNER", "MANAGER", "SUPER_ADMIN")
+def submit_work_order_quote(user, work_id):
+    work = db.session.query(WorkOrder).filter_by(id=work_id).with_for_update().first()
+    if not work:
+        abort(404)
+    if work.status in ("COMPLETED", "CANCELLED"):
+        return fail("Finalized work orders cannot accept a new quotation", 409)
+    if work.quotation_status == "APPROVED":
+        return fail("An approved quotation cannot be replaced; use a separately approved variation", 409)
+    if work.quotation_status == "PENDING":
+        return fail("This work order already has a quotation awaiting review", 409)
+    obj = data()
+    doc = db.session.get(Document, required_string(obj, "quotation_document_id"))
+    amount = ugx(obj.get("quotation_amount_ugx"), positive=True)
+    request_record = db.session.get(MaintenanceRequest, work.request_id)
+    if (not doc or doc.category != "WORK_ORDER_QUOTE" or doc.status != "UPLOADED"
+            or doc.room_id != request_record.room_id or doc.owner_user_id != user.id):
+        return fail("Attach a verified private quotation uploaded by this manager for the same unit", 409)
+    work.quotation_document_id = doc.id
+    work.quotation_amount_ugx = amount
+    work.quotation_status = "PENDING"
+    work.quotation_submitted_by = user.id
+    work.quotation_approved_by = None
+    work.quotation_reviewed_at = None
+    work.quotation_review_reason = None
+    work.status = "PENDING_APPROVAL"
+    audit(user, "work_order.quotation_submitted", "work_order", work.id,
+          quotation_document_id=doc.id, quotation_amount_ugx=amount)
+    db.session.commit()
+    return jsonify(work_order=serialize(
+        work, "id", "status", "quotation_status", "quotation_amount_ugx",
+        "quotation_document_id"
+    )), 200
 
 
 @extra_api.post("/work-orders/<work_id>/quote/review")
