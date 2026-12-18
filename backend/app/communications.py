@@ -104,10 +104,12 @@ def create_communication():
     elif audience == "ALL" and not property_id:
         pass
 
-    recipients = query.distinct(Tenant.id).order_by(Tenant.full_name, Tenant.id).limit(500).all()
+    # A normal DISTINCT removes duplicate tenants even when a tenant has more
+    # than one active lease. Fetch one extra row to detect an oversized audience.
+    recipients = query.distinct().order_by(Tenant.full_name, Tenant.id).limit(501).all()
     if not recipients:
         return fail("No active tenancies match this audience", 409)
-    if len(recipients) >= 500:
+    if len(recipients) > 500:
         return fail("Audience exceeds the 500-recipient limit; narrow it by property", 413)
 
     message = TenantCommunication(
@@ -121,6 +123,7 @@ def create_communication():
     db.session.flush()
     user_ids = []
     created = 0
+    email_queued = 0
     for tenant in recipients:
         account = db.session.get(User, tenant.user_id) if tenant.user_id else None
         email = (tenant.email or (account.email if account else None) or "").strip().lower() or None
@@ -132,6 +135,7 @@ def create_communication():
             email_status="PENDING" if email else "SKIPPED",
         )
         db.session.add(recipient)
+        email_queued += int(bool(email))
         if tenant.user_id:
             user_ids.append(tenant.user_id)
         created += 1
@@ -155,7 +159,7 @@ def create_communication():
     return jsonify(communication=serialize(
         message, "id", "subject", "audience", "property_id", "created_at"
     ), recipient_count=created,
-       email_queued=sum(1 for item in recipients if item.email),
+       email_queued=email_queued,
        notice="Email delivery is queued; tenant acknowledgement is tracked separately."), 201
 
 
