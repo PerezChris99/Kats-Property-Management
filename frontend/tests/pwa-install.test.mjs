@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('desktop install control remains available when the panel is collapsed or the app is installed', () => {
+test('desktop install control remains available when the panel is collapsed or the app is running standalone', () => {
   const app = read('src/App.jsx');
   const component = read('src/PwaInstallButton.jsx');
   assert.ok(app.includes("import { PwaInstallNotice } from './PwaInstallButton';"));
@@ -41,7 +41,8 @@ test('native install is initiated by the user action, with install and reinstall
   assert.ok(component.includes('Apps → Manage apps → KATS → Uninstall'));
   assert.ok(component.includes('Install page as app'));
   assert.ok(component.includes('File → Add to Dock'));
-  assert.ok(component.includes('Firefox desktop does not currently offer'));
+  assert.ok(component.includes('Firefox desktop does not currently provide'));
+  assert.ok(component.includes('If no native prompt appears'));
 });
 
 test('PWA remains a standalone app with privacy-safe offline shell', () => {
