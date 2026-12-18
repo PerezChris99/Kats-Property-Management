@@ -497,16 +497,18 @@ def change_room_status(user, room_id):
 @api.get("/tenants")
 @roles(*STAFF)
 def tenants(user):
-    query = db.session.query(Tenant, User.is_active).outerjoin(User, User.id == Tenant.user_id)
-    query = bounded_search(query, Tenant.full_name, Tenant.phone, Tenant.email)
+    query = bounded_search(db.session.query(Tenant), Tenant.full_name, Tenant.phone, Tenant.email)
     results = list_page(Tenant, query.order_by(Tenant.full_name, Tenant.id))
-    items = []
-    for tenant, account_active in results.items:
-        items.append({
-            **serialize(tenant, "id", "full_name", "phone", "email"),
-            "user_id": tenant.user_id,
-            "account_active": account_active,
-        })
+    tenant_rows = results.items
+    user_ids = [tenant.user_id for tenant in tenant_rows if tenant.user_id]
+    account_states = dict(
+        db.session.query(User.id, User.is_active).filter(User.id.in_(user_ids)).all()
+    ) if user_ids else {}
+    items = [{
+        **serialize(tenant, "id", "full_name", "phone", "email"),
+        "user_id": tenant.user_id,
+        "account_active": account_states.get(tenant.user_id) if tenant.user_id else None,
+    } for tenant in tenant_rows]
     return jsonify(items=items, total=results.total)
 
 
