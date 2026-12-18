@@ -389,19 +389,21 @@
 }
 
 
-/* Desktop PWA installation notice. It is in-app UI, not a browser permission
-   prompt; the native install sheet only opens after an explicit click. */
-.kats-pwa-install-notice {
+/* Persistent desktop PWA control: the launcher remains available while
+   the information panel is collapsed and after native installation. */
+.kats-pwa-install-widget {
   position:fixed;z-index:10020;left:clamp(14px,2.5vw,30px);
   bottom:calc(18px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;align-items:flex-start;gap:10px;
   width:min(408px,calc(100vw - 28px));
-  padding:17px 18px 15px;
+  font-family:'IBM Plex Sans','Segoe UI',sans-serif;
+}
+.kats-pwa-install-notice {
+  position:static;width:100%;padding:17px 18px 15px;
   color:#f5f9fd;background:#0b1b3d;
   border:1px solid rgba(180,211,232,.26);
-  border-left:3px solid #38bdf8;
-  border-radius:5px;
+  border-left:3px solid #38bdf8;border-radius:5px;
   box-shadow:0 18px 48px rgba(2,15,34,.28);
-  font-family:'IBM Plex Sans','Segoe UI',sans-serif;
 }
 .kats-pwa-install-heading {
   display:grid;grid-template-columns:36px minmax(0,1fr) 30px;
@@ -417,7 +419,10 @@
   display:grid;place-items:center;width:30px;height:30px;min-height:30px;
   border:0;background:transparent;color:#d8e6f1;cursor:pointer;
 }
-.kats-pwa-install-actions {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 0 46px;}
+.kats-pwa-install-actions {
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:10px;margin:14px 0 0 46px;
+}
 .kats-pwa-install-action {
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   min-height:38px;padding:0 14px;border:1px solid #38bdf8;
@@ -425,22 +430,36 @@
   font-size:12px;font-weight:750;cursor:pointer;
 }
 .kats-pwa-install-action:hover {background:#7dd3fc;border-color:#7dd3fc;}
+.kats-pwa-install-action.is-installed {
+  border-color:#80d7a2;background:#d7f7e2;color:#10472a;
+}
 .kats-pwa-install-actions>span {font-size:10px;line-height:1.4;color:#afc3d4;text-align:right;}
 .kats-pwa-install-help {
   margin:12px 0 0 46px;padding-top:11px;
   border-top:1px solid rgba(212,232,246,.17);
   color:#dbeaf5;font-size:11px;line-height:1.6;
 }
-.kats-pwa-install-notice :is(button:focus-visible) {outline:2px solid #fff;outline-offset:3px;}
+.kats-pwa-install-launcher {
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  min-height:44px;padding:0 16px;
+  border:1px solid rgba(125,211,252,.55);border-radius:7px;
+  background:#0b1b3d;color:#f5f9fd;
+  box-shadow:0 12px 30px rgba(2,15,34,.24);
+  font:700 12px/1 'IBM Plex Sans','Segoe UI',sans-serif;
+  cursor:pointer;
+}
+.kats-pwa-install-launcher:hover {background:#12335d;border-color:#7dd3fc;}
+.kats-pwa-install-launcher svg {color:#7dd3fc;flex:none;}
+.kats-pwa-install-widget :is(button:focus-visible) {outline:2px solid #fff;outline-offset:3px;}
 @media(max-width:520px) {
-  .kats-pwa-install-notice {left:12px;bottom:12px;width:calc(100vw - 24px);}
-  .kats-pwa-install-actions {margin-left:0;}
-  .kats-pwa-install-help {margin-left:0;}
+  .kats-pwa-install-widget {left:12px;bottom:12px;width:calc(100vw - 24px);}
+  .kats-pwa-install-actions,.kats-pwa-install-help {margin-left:0;}
+  .kats-pwa-install-actions {justify-content:flex-start;}
+  .kats-pwa-install-actions>span {text-align:left;}
 }
 @media(prefers-reduced-motion:reduce) {
-  .kats-pwa-install-notice * {scroll-behavior:auto!important;transition:none!important;animation:none!important;}
+  .kats-pwa-install-widget * {scroll-behavior:auto!important;transition:none!important;animation:none!important;}
 }
-
 
 .pm-demo-search-label{display:block;margin:14px 0 6px;color:#dce8f2;font-size:11px;font-weight:700;letter-spacing:.06em}
 .pm-public-demo-choice .pm-demo-choice-meta{display:flex;align-items:center;gap:10px;flex-shrink:0}
