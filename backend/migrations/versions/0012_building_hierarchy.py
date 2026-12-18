@@ -29,7 +29,7 @@ def upgrade():
     with op.batch_alter_table("rooms") as batch:
         batch.add_column(sa.Column(
             "floor_id", sa.String(36),
-            sa.ForeignKey("floors.id", ondelete="RESTRICT"), nullable=True,
+            sa.ForeignKey("floors.id", ondelete="RESTRICT", name="fk_rooms_floor_id_floors"), nullable=True,
         ))
     op.create_index("ix_rooms_floor_id", "rooms", ["floor_id"])
 
