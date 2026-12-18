@@ -65,3 +65,19 @@ def trusted_worker_scope():
         yield
     finally:
         _SCOPE.reset(token)
+
+
+
+@contextmanager
+def trusted_integration_scope():
+    """Temporary SERVICE database scope for a server-verified OAuth callback.
+
+    This must only wrap a third-party callback whose single-use state has
+    already been validated by the integration. Never call it from an ordinary
+    authenticated route or from request parameters supplied by a client.
+    """
+    token = _SCOPE.set({"role": "SERVICE", "user_id": "", "tenant_id": ""})
+    try:
+        yield
+    finally:
+        _SCOPE.reset(token)

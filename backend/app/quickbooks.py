@@ -513,6 +513,12 @@ def quickbooks_connect(user):
 
 @quickbooks_api.get("/quickbooks/callback")
 def quickbooks_callback():
+    from .document_rls import trusted_integration_scope
+    with trusted_integration_scope():
+        return _quickbooks_callback_scoped()
+
+
+def _quickbooks_callback_scoped():
     raw_state = request.args.get("state", "")
     code = request.args.get("code", "")
     realm_id = request.args.get("realmId", "")

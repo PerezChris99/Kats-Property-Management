@@ -79,7 +79,9 @@ def publish_legal(user, page_id):
 def notifications_summary():
     """Lightweight private poll; count and cursor never reveal other users."""
     user = current_user()
-    query = db.session.query(Notification).filter_by(user_id=user.id, read_at=None)
+    query = db.session.query(Notification).filter_by(
+        user_id=user.id, channel="IN_APP", read_at=None
+    )
     unread = query.count()
     latest = query.order_by(Notification.created_at.desc(), Notification.id.desc()).first()
     return jsonify(unread_count=unread,
@@ -91,8 +93,9 @@ def notifications_summary():
 @jwt_required()
 def user_notifications():
     user = current_user()
-    results = list_page(Notification, db.session.query(Notification).filter_by(user_id=user.id).order_by(
-        Notification.created_at.desc()))
+    results = list_page(Notification, db.session.query(Notification).filter_by(
+        user_id=user.id, channel="IN_APP"
+    ).order_by(Notification.created_at.desc(), Notification.id.desc()))
     return jsonify(items=[serialize(n, "id", "kind", "title", "body", "channel", "status", "read_at",
                                     "created_at") for n in results.items], total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
@@ -101,7 +104,9 @@ def user_notifications():
 @jwt_required()
 def mark_read(notification_id):
     user = current_user()
-    notification = db.session.query(Notification).filter_by(id=notification_id, user_id=user.id).first()
+    notification = db.session.query(Notification).filter_by(
+        id=notification_id, user_id=user.id, channel="IN_APP"
+    ).first()
     if not notification:
         abort(404)
     if notification.read_at is None:
