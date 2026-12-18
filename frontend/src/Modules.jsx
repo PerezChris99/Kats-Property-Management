@@ -598,3 +598,159 @@ export function ContactInboxPage() {
     </div>}
   </section>;
 }
+
+export function CommunicationsPage({ user }) {
+    const isTenant = user.role === 'TENANT';
+    const [rows, setRows] = useState([]);
+    const [tenants, setTenants] = useState([]);
+    const [properties, setProperties] = useState([]);
+    const [audience, setAudience] = useState('RESIDENTIAL');
+    const [propertyId, setPropertyId] = useState('');
+    const [tenantIds, setTenantIds] = useState([]);
+    const [subject, setSubject] = useState('');
+    const [body, setBody] = useState('');
+    const [error, setError] = useState('');
+    const [message, setMessage] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    const load = useCallback(async () => {
+        try {
+            const result = await api('communications');
+            setRows(result.items || []);
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void load();
+        if (!isTenant) {
+            getRows('tenants').then(setTenants).catch(e => setError(err(e)));
+            getRows('properties').then(setProperties).catch(e => setError(err(e)));
+        }
+    }, [load, isTenant]);
+
+    async function submit(event) {
+        event.preventDefault();
+        setBusy(true);
+        setError('');
+        setMessage('');
+        try {
+            const payload = { audience, subject: subject.trim(), body: body.trim() };
+            if (propertyId) payload.property_id = propertyId;
+            if (audience === 'INDIVIDUAL') payload.tenant_ids = tenantIds;
+            const result = await api('communications', {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            });
+            setMessage(result.notice || (result.recipient_count + ' recipients notified'));
+            setSubject('');
+            setBody('');
+            setTenantIds([]);
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function acknowledge(id) {
+        setBusy(true);
+        setError('');
+        try {
+            await api('communications/' + encodeURIComponent(id) + '/acknowledge', {
+                method: 'POST',
+                body: JSON.stringify({}),
+            });
+            setRows(current => current.map(row => row.id === id
+                ? { ...row, acknowledged_at: new Date().toISOString() } : row));
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="page">
+        <span className="eyebrow">{isTenant ? 'LANDLORD UPDATES' : 'TENANCY OPERATIONS'}</span>
+        <h1>{isTenant ? 'Notices & communications' : 'Notices & communications'}</h1>
+        <p>{isTenant
+            ? 'Read messages and notices from property management. Acknowledge each notice after reviewing it.'
+            : 'Send a recorded message to residential tenants, commercial tenants, or selected individuals. Email delivery and tenant acknowledgement are tracked separately.'}</p>
+        <Notice error={error}/>
+        {message && <p className="module-card" role="status">{message}</p>}
+        {!isTenant && <form className="resource-form" onSubmit={submit}>
+            <h2>Send a communication</h2>
+            <div className="fields">
+                <label>Audience
+                    <select value={audience} onChange={event => {
+                        setAudience(event.target.value);
+                        setTenantIds([]);
+                    }}>
+                        <option value="RESIDENTIAL">All active residential tenants</option>
+                        <option value="COMMERCIAL">All active commercial tenants</option>
+                        <option value="ALL">All active tenants</option>
+                        <option value="INDIVIDUAL">Selected tenants</option>
+                    </select>
+                </label>
+                <label>Limit to property (optional)
+                    <select value={propertyId} onChange={event => setPropertyId(event.target.value)}>
+                        <option value="">All matching properties</option>
+                        {properties.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                            {txt(item.name)} · {txt(item.property_type)}
+                        </option>)}
+                    </select>
+                </label>
+                {audience === 'INDIVIDUAL' && <label>Tenants
+                    <select multiple size={5} value={tenantIds}
+                        onChange={event => setTenantIds(Array.from(
+                            event.target.selectedOptions, option => option.value
+                        ))}>
+                        {tenants.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                            {txt(item.full_name)} · {txt(item.phone)}
+                        </option>)}
+                    </select>
+                </label>}
+                <label>Subject
+                    <input required maxLength={200} value={subject}
+                        onChange={event => setSubject(event.target.value)}/>
+                </label>
+            </div>
+            <label>Message
+                <textarea required maxLength={10000} rows={5} value={body}
+                    onChange={event => setBody(event.target.value)}/>
+            </label>
+            <button className="button" disabled={busy || (audience === 'INDIVIDUAL' && !tenantIds.length)}>
+                {busy ? 'Sending…' : 'Send communication'}
+            </button>
+        </form>}
+        <div className="page-head">
+            <h2>{isTenant ? 'Your notices' : 'Communication history'}</h2>
+            <button type="button" className="outline-button" onClick={() => void load()}>Refresh</button>
+        </div>
+        {loading ? <p role="status" className="data-loading">Loading communications…</p>
+            : !rows.length ? <Empty>{isTenant ? 'There are no landlord notices yet.' : 'No communications have been sent yet.'}</Empty>
+            : <div className="module-list">{rows.map(row => <article className="module-card" key={txt(row.id)}>
+                <h3>{txt(row.subject)}</h3>
+                <p>{txt(row.body)}</p>
+                <small>{row.created_at ? new Date(row.created_at).toLocaleString('en-UG') : ''}</small>
+                {isTenant ? <>
+                    <p className="note">Email: {txt(row.email_status === 'SENT' ? 'accepted by mail server' : row.email_status || 'not available')}</p>
+                    {row.acknowledged_at
+                        ? <p role="status">Acknowledged {new Date(row.acknowledged_at).toLocaleString('en-UG')}</p>
+                        : <button className="outline-button" disabled={busy}
+                            onClick={() => void acknowledge(txt(row.id))}>Acknowledge notice</button>}
+                </> : <p className="note">
+                    Audience: {txt(row.audience)} · Recipients: {row.recipient_count || 0} ·
+                    Acknowledged: {row.acknowledged_count || 0} ·
+                    Email accepted: {row.email_sent_count || 0} ·
+                    Email pending: {row.email_pending_count || 0}
+                </p>}
+            </article>)}</div>}
+    </section>;
+}
