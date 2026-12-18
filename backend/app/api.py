@@ -562,6 +562,96 @@ def create_tenant_account(user, tenant_id):
         message="Tenant account created. An activation link was sent to the email on the tenant record."
     ), 201
 
+
+
+@api.post("/tenants/<tenant_id>/account/status")
+@roles("OWNER", "MANAGER", "SUPER_ADMIN")
+@limiter.limit("20 per hour")
+def set_tenant_account_status(user, tenant_id):
+    """Suspend or restore a previously activated tenant login with a durable notice."""
+    from .communication_models import TenantCommunication, TenantCommunicationRecipient
+    from .notifications import notify_operational_event
+
+    tenant = db.session.query(Tenant).filter_by(id=tenant_id).with_for_update().first()
+    if not tenant:
+        abort(404)
+    account = db.session.query(User).filter_by(
+        id=tenant.user_id, role="TENANT"
+    ).with_for_update().first() if tenant.user_id else None
+    if not account:
+        return fail("This tenant has no linked login account", 409)
+
+    obj = data()
+    active = obj.get("is_active")
+    if type(active) is not bool:
+        return fail("is_active must be a boolean")
+    reason = required_string(obj, "reason", 500)
+    if active and account.session_version == 0:
+        return fail(
+            "The tenant has not accepted the original invitation. "
+            "Resend the invitation instead of manually activating the account.",
+            409,
+        )
+    if account.is_active == active:
+        return jsonify(
+            user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+            changed=False,
+            message="Tenant account already has the requested status.",
+        )
+
+    subject = "Tenant portal access restored" if active else "Tenant portal access suspended"
+    title = "Your tenant portal access has been restored" if active else "Your tenant portal access has been suspended"
+    body = (
+        "Your KATS tenant portal access has been restored. Sign in using your existing password. "
+        if active else
+        "Your KATS tenant portal access has been suspended by property management. "
+        "Please contact your landlord or property manager. "
+    ) + "Reason recorded by property management: " + reason
+
+    room = (db.session.query(Room)
+            .join(Lease, Lease.room_id == Room.id)
+            .filter(Lease.tenant_id == tenant.id, Lease.status == "ACTIVE")
+            .order_by(Lease.start_date.desc(), Lease.id.desc()).first())
+    message = TenantCommunication(
+        subject=subject, body=body, audience="INDIVIDUAL",
+        property_id=room.property_id if room else None,
+        created_by=user.id,
+    )
+    db.session.add(message)
+    db.session.flush()
+    email = (tenant.email or account.email or "").strip().lower() or None
+    db.session.add(TenantCommunicationRecipient(
+        communication_id=message.id, tenant_id=tenant.id,
+        tenant_user_id=account.id, email_address=email,
+        email_status="PENDING" if email else "SKIPPED",
+    ))
+    notify_operational_event(
+        "tenant-account-status:" + account.id + ":" + message.id,
+        "TENANT_ACCOUNT_STATUS", title, body,
+        user_ids=(account.id,), exclude_user_id=user.id,
+    )
+
+    account.is_active = active
+    account.session_version += 1
+    if not active:
+        db.session.query(RefreshSession).filter_by(
+            user_id=account.id, revoked_at=None
+        ).update(
+            {RefreshSession.revoked_at: datetime.now(timezone.utc)},
+            synchronize_session=False,
+        )
+    audit(user, "tenant.account_status", "tenant", tenant.id,
+          account_id=account.id, active=active, reason=reason,
+          communication_id=message.id)
+    db.session.commit()
+    return jsonify(
+        user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+        changed=True,
+        communication=serialize(message, "id", "subject", "created_at"),
+        email_queued=bool(email),
+        message="Tenant account status updated. The notice is queued; email acceptance is not proof of acknowledgement.",
+    )
+
 @api.post("/tenants")
 @roles(*OPERATIONS)
 def add_tenant(user):
