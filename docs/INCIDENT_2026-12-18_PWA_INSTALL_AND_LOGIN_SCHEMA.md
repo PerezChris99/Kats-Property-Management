@@ -2,7 +2,7 @@
 
 **Reported:** 18 December 2026  
 **Affected areas:** desktop PWA install control; password sign-in and authenticated API access  
-**Code branch:** `fix/pwa-reinstall-and-login-schema-incident`  
+**Code branch:** `fix/pwa-reinstall-login-repair-verified`  
 **Status:** PWA source correction committed; full Alembic chain applied to `mukono-demo`; schema, RLS and restricted runtime ACLs verified; frontend/backend CI and Vercel preview checks passed; deployed runtime target and live authentication acceptance remain outstanding.
 
 ## 1. PWA installation state
@@ -32,7 +32,7 @@ A regular browser tab cannot reliably determine whether a separate installed PWA
 
 ## 2. Sign-in failure diagnosis
 
-### Confirmed database state
+### Original database state before repair
 
 The last direct inspection of the Neon `mukono-demo` branch found:
 
@@ -67,7 +67,7 @@ These are read-only catalog checks through the Neon inspection connection. They 
 
 **Conclusion:** the confirmed schema-version mismatch has been repaired on `mukono-demo`. This removes the specific undefined-column failure caused by the missing profile-photo field. It does **not yet prove** that the deployed app is pointing at this branch, that its runtime database role has correct least-privilege grants, or that login, refresh, logout and tenant isolation work end-to-end. Keep the application authentication incident open until those checks pass.
 
-### Why password login fails
+### Root cause of the login failure (before migration)
 
 The password login endpoint in `backend/app/api.py` loads the SQLAlchemy `User` model by email before it can verify the password. SQLAlchemy selects the mapped User columns, including `profile_photo_document_id`. On the inspected live database that column does not exist. PostgreSQL therefore rejects the query with an undefined-column error before password verification and before a JWT session can be issued.
 
@@ -75,7 +75,10 @@ This is a database schema/application version mismatch, not evidence that the us
 
 Other missing schema objects were also found on that branch, including tenant communications and QuickBooks workflow tables, utility charges, and additional columns added by migrations 0041–0049. Updating only the profile-photo column manually would leave the database inconsistent and is not an acceptable repair.
 
-### Required database repair
+### Repair procedure (completed on 18 December 2026)
+
+The operator completed this procedure against `mukono-demo` on 18 December 2026. The database is now at `0049_merge_client_revision_heads`; **do not rerun the upgrade just for this incident**. The commands below are retained as the auditable procedure used for the repair.
+
 
 The full ordered Alembic migration chain must be applied to the exact Neon `mukono-demo` branch using its authorized database-owner role. The previous Neon SQL connector connection was pinned to a role that did not own the application tables and was rejected when attempting DDL. Do not weaken ownership, grant broad privileges to the runtime role, or hand-add individual columns.
 
@@ -117,4 +120,4 @@ Do not mark login fixed until these live checks pass. The schema migration, runt
 
 The PWA source-contract tests in `frontend/tests/pwa-install.test.mjs` now assert that the install action remains available, the installed state is based on standalone display mode, the page rechecks state after focus/visibility changes, and no persistent installed flag is used.
 
-The live login failure cannot be fully corrected by a frontend-only patch. The source is already ahead of the live database schema; the required repair is the authorized Alembic upgrade above. The incident status is **diagnosed; PWA code corrected; database migration completed and schema/RLS structure verified; production login, refresh, logout and runtime role verification pending**.
+The original login failure was not a frontend credential problem. Its confirmed schema-version cause has been corrected on `mukono-demo`; the restricted runtime role grants and inspected RLS policies have also been independently checked. GitHub Actions run #48 passed the frontend checks/production build and backend tests for the functional code revision. The Vercel preview status check passed for that revision. The deployment's live database target/role and end-to-end application login, refresh, logout and tenant isolation remain unverified. The incident status is **diagnosed; PWA correction committed; Neon schema and runtime ACL/RLS metadata verified; code CI passed; deployed authentication acceptance outstanding**.
