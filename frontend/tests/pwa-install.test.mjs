@@ -10,9 +10,9 @@ test('desktop install control remains available when the panel is collapsed or t
   assert.ok(app.includes("import { PwaInstallNotice } from './PwaInstallButton';"));
   assert.ok(app.includes('<PwaInstallNotice/>'));
   assert.ok(component.includes('className="kats-pwa-install-widget"'));
-  assert.ok(component.includes('className="kats-pwa-install-launcher"'));
+  assert.ok(component.includes('kats-pwa-install-launcher${dragging ?'));
   assert.ok(component.includes('aria-expanded={expanded}'));
-  assert.ok(component.includes('Already installed'));
+  assert.ok(component.includes('Running as app'));
   assert.ok(component.includes('Reinstall KATS'));
   assert.ok(component.includes('KATS is running as an installed desktop app'));
   assert.ok(component.includes('if (!isDesktopBrowser()) return null;'));
@@ -26,7 +26,7 @@ test('an old local installed flag cannot falsely mark an uninstalled PWA as inst
   const component = read('src/PwaInstallButton.jsx');
   assert.ok(component.includes('Do not persist an "installed" flag'));
   assert.ok(component.includes('const [installed, setInstalled] = useState(isStandalone)'));
-  assert.ok(component.includes('Wait for appinstalled/display-mode confirmation'));
+  assert.ok(component.includes('Acceptance is not a durable installed-state query.'));
   assert.ok(component.includes('const updateDisplayMode = () => setInstalled(isStandalone())'));
   assert.ok(component.includes('const onFocus = () => {'));
   assert.ok(component.includes("window.addEventListener('focus', onFocus)"));
@@ -63,4 +63,27 @@ test('PWA remains a standalone app with privacy-safe offline shell', () => {
   assert.ok(worker.includes("url.pathname.startsWith('/api/')"));
   assert.ok(worker.includes("url.pathname === '/app-version.json'"));
   assert.ok(worker.includes('fetch(request).catch'));
+});
+
+test('install control starts as a small floating download button and can be dragged or keyboard-moved', () => {
+  const component = read('src/PwaInstallButton.jsx');
+  const css = read('src/site/public-elevated.css');
+  assert.ok(component.includes('const [expanded, setExpanded] = useState(false)'));
+  assert.ok(component.includes('<Download size={20} aria-hidden="true"/>'));
+  assert.ok(component.includes('onPointerDown={beginDrag}'));
+  assert.ok(component.includes('onPointerMove={moveDrag}'));
+  assert.ok(component.includes('onPointerUp={finishDrag}'));
+  assert.ok(component.includes('onPointerCancel={cancelDrag}'));
+  assert.ok(component.includes('onKeyDown={moveWithKeyboard}'));
+  assert.ok(component.includes('Alt + arrow keys to move by keyboard'));
+  assert.ok(component.includes('function clampInstallPosition(x, y)'));
+  assert.ok(component.includes('const panelLeft = Math.min(maxPanelLeft, Math.max(12, preferredPanelLeft))'));
+  assert.ok(component.includes('const panelSpace = panelOpensDown ? availableBelow : availableAbove'));
+  assert.ok(component.includes('maxHeight: Math.max(120, Math.min(560, panelSpace - 10))'));
+  assert.ok(component.includes('suppressClickRef.current = true'));
+  assert.ok(css.includes('width:48px;height:48px'));
+  assert.ok(css.includes('pointer-events:none'));
+  assert.ok(css.includes('pointer-events:auto'));
+  assert.equal(css.includes('width:min(408px,calc(100vw - 28px))'), false);
+  assert.equal(css.includes('.kats-pwa-install-widget {left:12px;bottom:12px;width:calc(100vw - 24px);}'), false);
 });
