@@ -4,15 +4,16 @@ Readings use integer thousandths of the unit (kWh or m3) to avoid float
 rounding; each charge is snapshotted. A reading never credits a paid invoice
 or silently sends money through a provider.
 """
-from datetime import datetime
+from datetime import datetime, date
 from zoneinfo import ZoneInfo
 from flask import Blueprint, abort, jsonify, request
 from flask_jwt_extended import jwt_required
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import or_
 from .api import current_user, roles, data, ugx, required_string, parse_date, fail, serialize, audit, list_page
 from .extensions import db
 from .models import Room, Lease, Invoice, InvoiceLine, LedgerEntry, Tenant, CaretakerAssignment
-from .utility_models import UtilityMeter, UtilityReading
+from .utility_models import UtilityMeter, UtilityReading, TenancyUtilityCharge
 
 utility_api = Blueprint("utilities", __name__)
 STAFF = {"OWNER", "MANAGER", "ACCOUNTANT", "SUPER_ADMIN"}
@@ -161,3 +162,95 @@ def bill_reading(user,reading_id):
     db.session.commit()
     return jsonify(reading_id=reading.id,invoice_id=invoice.id,
                    added_ugx=reading.charge_ugx,invoice_total_ugx=invoice.total_ugx)
+
+
+@utility_api.get("/utilities/charges")
+@jwt_required()
+def list_tenancy_utility_charges():
+    user = current_user()
+    query = db.session.query(TenancyUtilityCharge)
+    if user.role == "TENANT":
+        tenant_id = db.session.query(Tenant.id).filter_by(user_id=user.id).scalar()
+        if not tenant_id:
+            return jsonify(items=[], total=0)
+        lease_ids = db.session.query(Lease.id).filter_by(
+            tenant_id=tenant_id, status="ACTIVE"
+        )
+        query = query.filter(TenancyUtilityCharge.lease_id.in_(lease_ids),
+                             TenancyUtilityCharge.is_active.is_(True))
+    elif user.role not in STAFF:
+        abort(403)
+    if request.args.get("lease_id"):
+        query = query.filter(TenancyUtilityCharge.lease_id == request.args["lease_id"])
+    results = list_page(TenancyUtilityCharge,
+        query.order_by(TenancyUtilityCharge.effective_from.desc(),
+                       TenancyUtilityCharge.created_at.desc()))
+    items = [serialize(row, "id", "lease_id", "charge_type", "description",
+                       "amount_ugx", "effective_from", "effective_to",
+                       "is_active", "created_at") for row in results.items]
+    return jsonify(items=items, total=results.total)
+
+
+@utility_api.post("/utilities/charges")
+@roles("OWNER", "MANAGER", "SUPER_ADMIN")
+def create_tenancy_utility_charge(user):
+    obj = data()
+    lease = db.session.query(Lease).filter_by(
+        id=required_string(obj, "lease_id"), status="ACTIVE"
+    ).with_for_update().first()
+    if not lease:
+        return fail("An active tenancy agreement is required", 409)
+    kind = required_string(obj, "charge_type", 20).upper()
+    if kind not in ("GARBAGE", "INTERNET"):
+        return fail("Only recurring Garbage and Internet charges can be configured here")
+    amount = ugx(obj.get("amount_ugx"), positive=True)
+    effective_from = parse_date(obj.get("effective_from"))
+    effective_to = parse_date(obj.get("effective_to")) if obj.get("effective_to") else None
+    if effective_to and effective_to < effective_from:
+        return fail("End date cannot be before start date")
+    overlap = db.session.query(TenancyUtilityCharge.id).filter(
+        TenancyUtilityCharge.lease_id == lease.id,
+        TenancyUtilityCharge.charge_type == kind,
+        TenancyUtilityCharge.is_active.is_(True),
+        or_(TenancyUtilityCharge.effective_to.is_(None),
+            TenancyUtilityCharge.effective_to >= effective_from),
+        or_(effective_to is None,
+            TenancyUtilityCharge.effective_from <= effective_to),
+    ).first()
+    if overlap:
+        return fail("An active charge of this type already overlaps those dates", 409)
+    row = TenancyUtilityCharge(
+        lease_id=lease.id, charge_type=kind,
+        description=required_string(obj, "description", 250),
+        amount_ugx=amount, effective_from=effective_from,
+        effective_to=effective_to, created_by=user.id,
+    )
+    db.session.add(row)
+    db.session.flush()
+    audit(user, "utility.recurring_charge_created", "tenancy_utility_charge",
+          row.id, lease_id=lease.id, charge_type=kind, amount_ugx=amount)
+    db.session.commit()
+    return jsonify(charge=serialize(
+        row, "id", "lease_id", "charge_type", "description", "amount_ugx",
+        "effective_from", "effective_to", "is_active"
+    )), 201
+
+
+@utility_api.post("/utilities/charges/<charge_id>/status")
+@roles("OWNER", "MANAGER", "SUPER_ADMIN")
+def set_tenancy_utility_charge_status(user, charge_id):
+    row = db.session.query(TenancyUtilityCharge).filter_by(
+        id=charge_id
+    ).with_for_update().first()
+    if not row:
+        abort(404)
+    obj = data()
+    active = obj.get("is_active")
+    if type(active) is not bool:
+        return fail("is_active must be true or false")
+    row.is_active = active
+    row.updated_at = datetime.now(ZoneInfo("Africa/Kampala"))
+    audit(user, "utility.recurring_charge_status", "tenancy_utility_charge",
+          row.id, is_active=active)
+    db.session.commit()
+    return jsonify(charge=serialize(row, "id", "is_active", "updated_at"))
