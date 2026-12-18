@@ -48,7 +48,7 @@ WITH CHECK (
     )
     OR (
       current_setting('kats.actor_role', true) = 'CARETAKER'
-      AND category IN ('ROOM_PHOTO','INSPECTION')
+      AND category IN ('ROOM_PHOTO','INSPECTION','WORK_ORDER_QUOTE')
       AND room_id IS NOT NULL
       AND EXISTS (
         SELECT 1 FROM caretaker_assignments assignment

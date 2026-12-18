@@ -199,11 +199,23 @@ def create_work_order(user, request_id):
     return jsonify(work_order=serialize(work, "id", "status", "request_id")), 201
 
 @extra_api.post("/work-orders/<work_id>/quote")
-@roles("OWNER", "MANAGER", "SUPER_ADMIN")
-def submit_work_order_quote(user, work_id):
+@jwt_required()
+def submit_work_order_quote(work_id):
+    user = current_user()
     work = db.session.query(WorkOrder).filter_by(id=work_id).with_for_update().first()
     if not work:
         abort(404)
+    request_record = db.session.get(MaintenanceRequest, work.request_id)
+    if not request_record:
+        abort(404)
+    caretaker_submission = user.role == "CARETAKER"
+    if caretaker_submission:
+        # A provider can quote only a work order assigned to their own active
+        # room assignment. Other tenants/providers learn nothing about IDs.
+        if work.assigned_user_id != user.id or not assigned_to(user, request_record.room_id):
+            abort(404)
+    elif user.role not in {"OWNER", "MANAGER", "SUPER_ADMIN"}:
+        abort(403)
     if work.status in ("COMPLETED", "CANCELLED"):
         return fail("Finalized work orders cannot accept a new quotation", 409)
     if work.quotation_status == "APPROVED":
@@ -213,10 +225,10 @@ def submit_work_order_quote(user, work_id):
     obj = data()
     doc = db.session.get(Document, required_string(obj, "quotation_document_id"))
     amount = ugx(obj.get("quotation_amount_ugx"), positive=True)
-    request_record = db.session.get(MaintenanceRequest, work.request_id)
     if (not doc or doc.category != "WORK_ORDER_QUOTE" or doc.status != "UPLOADED"
-            or doc.room_id != request_record.room_id or doc.owner_user_id != user.id):
-        return fail("Attach a verified private quotation uploaded by this manager for the same unit", 409)
+            or not doc.scan_completed_at or doc.room_id != request_record.room_id
+            or doc.owner_user_id != user.id):
+        return fail("Attach a verified private quotation uploaded by your account for this assigned unit", 409)
     work.quotation_document_id = doc.id
     work.quotation_amount_ugx = amount
     work.quotation_status = "PENDING"
@@ -226,7 +238,21 @@ def submit_work_order_quote(user, work_id):
     work.quotation_review_reason = None
     work.status = "PENDING_APPROVAL"
     audit(user, "work_order.quotation_submitted", "work_order", work.id,
-          quotation_document_id=doc.id, quotation_amount_ugx=amount)
+          quotation_document_id=doc.id, quotation_amount_ugx=amount,
+          submitted_by_role=user.role)
+    if caretaker_submission:
+        reviewers = tuple(row[0] for row in db.session.query(User.id).filter(
+            User.is_active.is_(True),
+            User.role.in_(("OWNER", "MANAGER", "SUPER_ADMIN")),
+        ).order_by(User.id).limit(100).all())
+        notify_operational_event(
+            "work-order-quote-submitted:" + work.id,
+            "WORK_ORDER_APPROVAL",
+            "Service provider quotation submitted",
+            "A quotation for your assigned maintenance work is awaiting independent approval.",
+            user_ids=reviewers,
+            exclude_user_id=user.id,
+        )
     db.session.commit()
     return jsonify(work_order=serialize(
         work, "id", "status", "quotation_status", "quotation_amount_ugx",
