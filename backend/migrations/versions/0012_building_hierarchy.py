@@ -26,7 +26,12 @@ def upgrade():
     op.create_index("ix_floors_building_id","floors",["building_id"])
     # SQLite does not support adding a column together with a FOREIGN KEY via
     # ALTER TABLE. Batch mode rebuilds the table while preserving its data.
-    with op.batch_alter_table("rooms") as batch:
+    with op.batch_alter_table(
+        "rooms",
+        naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        },
+    ) as batch:
         batch.add_column(sa.Column(
             "floor_id", sa.String(36),
             sa.ForeignKey("floors.id", ondelete="RESTRICT", name="fk_rooms_floor_id_floors"), nullable=True,
@@ -35,7 +40,12 @@ def upgrade():
 
 def downgrade():
     op.drop_index("ix_rooms_floor_id",table_name="rooms")
-    with op.batch_alter_table("rooms") as batch:
+    with op.batch_alter_table(
+        "rooms",
+        naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        },
+    ) as batch:
         batch.drop_column("floor_id")
     op.drop_table("floors")
     op.drop_table("buildings")
