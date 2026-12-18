@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Check, Download, Monitor, X } from 'lucide-react';
 
-// Capture beforeinstallprompt as soon as the app module loads. The browser
-// controls eligibility and only permits prompting from a user gesture.
-const INSTALL_FLAG = 'kats.pwa-installed.v1';
+// The browser controls eligibility and only permits prompting from a user gesture.
+// Do not persist an "installed" flag: uninstalling a PWA does not notify this page,
+// so localStorage can leave a stale installed state indefinitely.
 let pendingInstallEvent = null;
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', event => {
@@ -13,19 +13,15 @@ if (typeof window !== 'undefined') {
   });
   window.addEventListener('appinstalled', () => {
     pendingInstallEvent = null;
-    try { window.localStorage.setItem(INSTALL_FLAG, '1'); } catch { /* Browser storage may be disabled. */ }
     window.dispatchEvent(new Event('kats:pwa-install-complete'));
   });
 }
 
 function isStandalone() {
   if (typeof window === 'undefined') return false;
-  const displayMode = window.matchMedia('(display-mode: standalone)').matches ||
+  return window.matchMedia('(display-mode: standalone)').matches ||
     window.matchMedia('(display-mode: minimal-ui)').matches ||
     window.navigator.standalone === true;
-  let installRecorded = false;
-  try { installRecorded = window.localStorage.getItem(INSTALL_FLAG) === '1'; } catch { /* Ignore unavailable storage. */ }
-  return displayMode || installRecorded;
 }
 
 function isDesktopBrowser() {
@@ -37,6 +33,9 @@ function isDesktopBrowser() {
 
 function usePwaInstallState() {
   const [installEvent, setInstallEvent] = useState(pendingInstallEvent);
+  // "Installed" means this page is running as an installed app, or the browser
+  // just confirmed installation in this tab. A prior prompt acceptance is not
+  // proof that the app is still installed.
   const [installed, setInstalled] = useState(isStandalone);
 
   useEffect(() => {
@@ -50,20 +49,18 @@ function usePwaInstallState() {
     };
     window.addEventListener('kats:pwa-install-available', available);
     window.addEventListener('kats:pwa-install-complete', complete);
-    window.addEventListener('appinstalled', complete);
     media.addEventListener?.('change', updateDisplayMode);
     return () => {
       window.removeEventListener('kats:pwa-install-available', available);
       window.removeEventListener('kats:pwa-install-complete', complete);
-      window.removeEventListener('appinstalled', complete);
       media.removeEventListener?.('change', updateDisplayMode);
     };
   }, []);
 
-  return { installEvent, setInstallEvent, installed, setInstalled };
+  return { installEvent, setInstallEvent, installed };
 }
 
-async function requestInstall(installEvent, setInstallEvent, setInstalled, setHelpOpen) {
+async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
   if (!installEvent) {
     setHelpOpen(true);
     return;
@@ -74,8 +71,7 @@ async function requestInstall(installEvent, setInstallEvent, setInstalled, setHe
     await installEvent.prompt();
     const choice = await installEvent.userChoice;
     if (choice?.outcome === 'accepted') {
-      try { window.localStorage.setItem(INSTALL_FLAG, '1'); } catch { /* Browser storage may be disabled. */ }
-      setInstalled(true);
+      // Wait for appinstalled/display-mode confirmation before showing "installed".
       setHelpOpen(false);
     } else {
       setHelpOpen(true);
@@ -90,7 +86,7 @@ async function requestInstall(installEvent, setInstallEvent, setInstalled, setHe
  * collapsing the panel or completing installation never removes the control.
  */
 export function PwaInstallNotice() {
-  const { installEvent, setInstallEvent, installed, setInstalled } = usePwaInstallState();
+  const { installEvent, setInstallEvent, installed } = usePwaInstallState();
   const [expanded, setExpanded] = useState(() => !isStandalone());
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -103,32 +99,37 @@ export function PwaInstallNotice() {
           {installed ? <Check size={18} aria-hidden="true"/> : <Monitor size={18} aria-hidden="true"/>}
         </span>
         <div>
-          <strong>{installed ? 'KATS is installed on this desktop' : 'Install KATS on your desktop'}</strong>
-          <small>{installed ? 'Your desktop app is ready to use.' : 'Open your property workspace in its own app window.'}</small>
+          <strong>{installed ? 'KATS is running as an installed desktop app' : 'Install KATS on your desktop'}</strong>
+          <small>{installed ? 'Your desktop app is open and ready to use.' : 'Open your property workspace in its own app window.'}</small>
         </div>
         <button type="button" className="kats-pwa-install-close" onClick={() => setExpanded(false)} aria-label="Collapse install panel"><X size={17}/></button>
       </div>
       <div className="kats-pwa-install-actions">
         {installed
-          ? <button type="button" className="kats-pwa-install-action is-installed" onClick={() => setHelpOpen(value => !value)}>
-              <Check size={16} aria-hidden="true"/> Already installed on desktop
-            </button>
-          : <button type="button" className="kats-pwa-install-action" onClick={() => requestInstall(installEvent, setInstallEvent, setInstalled, setHelpOpen)}>
-              <Download size={16} aria-hidden="true"/> Install app
+          ? <>
+              <button type="button" className="kats-pwa-install-action is-installed" onClick={() => setHelpOpen(value => !value)}>
+                <Check size={16} aria-hidden="true"/> Already installed
+              </button>
+              <button type="button" className="kats-pwa-install-action" onClick={() => setHelpOpen(true)}>
+                <Download size={16} aria-hidden="true"/> Reinstall KATS
+              </button>
+            </>
+          : <button type="button" className="kats-pwa-install-action" onClick={() => requestInstall(installEvent, setInstallEvent, setHelpOpen)}>
+              <Download size={16} aria-hidden="true"/> Install KATS
             </button>}
-        <span>{installed ? 'Click to see how to open it' : 'You can collapse this panel; the install icon stays available.'}</span>
+        <span>{installed ? 'Reinstall guidance is available above.' : 'You can collapse this panel; the install icon stays available.'}</span>
       </div>
       {helpOpen && <div className="kats-pwa-install-help">
         {installed
-          ? 'KATS is already installed. Open it from your desktop Start menu, Applications list, taskbar, or the browser’s installed-apps menu.'
-          : 'In Chrome or Edge, select the install icon at the right of the address bar, or open the browser menu and choose Install page as app. On macOS Safari, choose File → Add to Dock. Firefox desktop does not currently offer the same native PWA installation flow.'}
+          ? 'To reinstall KATS, first uninstall its current copy from your browser’s installed-app management (Chrome or Edge: browser menu → Apps → Manage apps → KATS → Uninstall). Then return to this page and choose Install KATS. If you only need to launch the existing app, open KATS from the Windows Start menu, taskbar, or your browser’s installed-apps list.'
+          : 'Your browser has not supplied an install prompt yet. In Chrome or Edge, select the install icon at the right of the address bar, or open the browser menu and choose Install page as app. On macOS Safari, choose File → Add to Dock. Firefox desktop does not currently offer the same native PWA installation flow.'}
       </div>}
     </aside>}
     <button
       type="button"
       className="kats-pwa-install-launcher"
       aria-expanded={expanded}
-      aria-label={expanded ? 'Collapse KATS install panel' : installed ? 'Show installed KATS desktop app status' : 'Show KATS desktop installation options'}
+      aria-label={expanded ? 'Collapse KATS install panel' : installed ? 'Show installed KATS desktop app options' : 'Show KATS desktop installation options'}
       onClick={() => setExpanded(value => !value)}
     >
       {installed ? <Check size={17} aria-hidden="true"/> : <Monitor size={17} aria-hidden="true"/>}
