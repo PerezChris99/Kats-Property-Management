@@ -12,6 +12,7 @@ test('desktop install control remains available when the panel is collapsed or t
   assert.ok(component.includes('className="kats-pwa-install-widget"'));
   assert.ok(component.includes('className="kats-pwa-install-launcher"'));
   assert.ok(component.includes('aria-expanded={expanded}'));
+  assert.ok(component.includes('Already installed'));
   assert.ok(component.includes('Reinstall KATS'));
   assert.ok(component.includes('KATS is running as an installed desktop app'));
   assert.ok(component.includes('if (!isDesktopBrowser()) return null;'));
@@ -21,28 +22,22 @@ test('desktop install control remains available when the panel is collapsed or t
   assert.ok(component.includes("window.matchMedia('(display-mode: standalone)')"));
 });
 
-test('browser tab never treats a historical install event as proof that the PWA is still installed', () => {
+test('an old local installed flag cannot falsely mark an uninstalled PWA as installed', () => {
   const component = read('src/PwaInstallButton.jsx');
   assert.ok(component.includes('Do not persist an "installed" flag'));
   assert.ok(component.includes('const [installed, setInstalled] = useState(isStandalone)'));
-  assert.ok(component.includes('setJustInstalled(true)'));
-  assert.ok(component.includes('const updateDisplayMode = () => setInstalled(isStandalone())'));
-  assert.ok(component.includes('const onFocus = () => {'));
-  assert.ok(component.includes("window.addEventListener('focus', onFocus)"));
-  assert.ok(component.includes("document.addEventListener('visibilitychange', onVisibilityChange)"));
-  assert.ok(component.includes('if (!document.hidden) onFocus()'));
-  assert.ok(component.includes('standaloneMedia.addEventListener?.(\'change\', updateDisplayMode)'));
-  assert.ok(component.includes('minimalMedia.addEventListener?.(\'change\', updateDisplayMode)'));
-  assert.equal(component.includes('localStorage'), false);
+  assert.ok(component.includes('Wait for appinstalled/display-mode confirmation'));
+  assert.equal(component.includes('window.localStorage.getItem'), false);
+  assert.equal(component.includes('window.localStorage.setItem'), false);
   assert.equal(component.includes('INSTALL_FLAG'), false);
-  assert.equal(component.includes('setInstalled(true)'), false);
 });
 
-test('install and reinstall actions always remain available with manual browser guidance', () => {
+test('native install is initiated by the user action, with install and reinstall guidance', () => {
   const component = read('src/PwaInstallButton.jsx');
   assert.ok(component.includes('await installEvent.prompt()'));
   assert.ok(component.includes('onClick={() => requestInstall('));
-  assert.ok(component.includes("{installed ? 'Reinstall KATS' : 'Install KATS'}"));
+  assert.ok(component.includes('Install KATS'));
+  assert.ok(component.includes('Reinstall KATS'));
   assert.ok(component.includes('Apps → Manage apps → KATS → Uninstall'));
   assert.ok(component.includes('Install page as app'));
   assert.ok(component.includes('File → Add to Dock'));

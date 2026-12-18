@@ -3,7 +3,7 @@ import { Check, Download, Monitor, X } from 'lucide-react';
 
 // The browser controls eligibility and only permits prompting from a user gesture.
 // Do not persist an "installed" flag: uninstalling a PWA does not notify this page,
-// and browsers do not expose a reliable cross-browser installed-app query.
+// so a saved flag can leave a stale installed state indefinitely.
 let pendingInstallEvent = null;
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', event => {
@@ -33,9 +33,9 @@ function isDesktopBrowser() {
 
 function usePwaInstallState() {
   const [installEvent, setInstallEvent] = useState(pendingInstallEvent);
-  // Only report installed while this page is actually running in standalone mode.
-  // appinstalled confirms a completed prompt, not that the app remains installed
-  // after the user later removes it from the browser's app manager.
+  // "Installed" means this page is running as an installed app, or the browser
+  // just confirmed installation in this tab. A prior prompt acceptance is not
+  // proof that the app is still installed.
   const [installed, setInstalled] = useState(isStandalone);
   const [justInstalled, setJustInstalled] = useState(false);
 
@@ -59,26 +59,18 @@ function usePwaInstallState() {
     };
     window.addEventListener('kats:pwa-install-available', available);
     window.addEventListener('kats:pwa-install-complete', complete);
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    standaloneMedia.addEventListener?.('change', updateDisplayMode);
-    minimalMedia.addEventListener?.('change', updateDisplayMode);
+    media.addEventListener?.('change', updateDisplayMode);
     return () => {
       window.removeEventListener('kats:pwa-install-available', available);
       window.removeEventListener('kats:pwa-install-complete', complete);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      standaloneMedia.removeEventListener?.('change', updateDisplayMode);
-      minimalMedia.removeEventListener?.('change', updateDisplayMode);
+      media.removeEventListener?.('change', updateDisplayMode);
     };
   }, []);
 
-  return { installEvent, setInstallEvent, installed, justInstalled };
+  return { installEvent, setInstallEvent, installed };
 }
 
 async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
-  // Browsers may withhold beforeinstallprompt when installation is unavailable,
-  // already present, or not yet eligible. Keep manual install/reinstall guidance.
   if (!installEvent) {
     setHelpOpen(true);
     return;
@@ -87,10 +79,13 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
   setInstallEvent(null);
   try {
     await installEvent.prompt();
-    await installEvent.userChoice;
-    // Acceptance is not a durable installed-state query. appinstalled and
-    // standalone display mode are handled independently.
-    setHelpOpen(true);
+    const choice = await installEvent.userChoice;
+    if (choice?.outcome === 'accepted') {
+      // Wait for appinstalled/display-mode confirmation before showing "installed".
+      setHelpOpen(false);
+    } else {
+      setHelpOpen(true);
+    }
   } catch {
     setHelpOpen(true);
   }
@@ -101,7 +96,7 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
  * collapsed. Install/reinstall instructions remain available in both modes.
  */
 export function PwaInstallNotice() {
-  const { installEvent, setInstallEvent, installed, justInstalled } = usePwaInstallState();
+  const { installEvent, setInstallEvent, installed } = usePwaInstallState();
   const [expanded, setExpanded] = useState(() => !isStandalone());
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -119,27 +114,34 @@ export function PwaInstallNotice() {
         </span>
         <div>
           <strong>{installed ? 'KATS is running as an installed desktop app' : 'Install KATS on your desktop'}</strong>
-          <small>{installed ? 'You can reinstall it or open the existing app.' : 'Install or reinstall the property workspace as a desktop app.'}</small>
+          <small>{installed ? 'Your desktop app is open and ready to use.' : 'Open your property workspace in its own app window.'}</small>
         </div>
         <button type="button" className="kats-pwa-install-close" onClick={() => setExpanded(false)} aria-label="Collapse install panel"><X size={17}/></button>
       </div>
       <div className="kats-pwa-install-actions">
-        <button type="button" className="kats-pwa-install-action" onClick={() => requestInstall(installEvent, setInstallEvent, setHelpOpen)}>
-          <Download size={16} aria-hidden="true"/> {installed ? 'Reinstall KATS' : 'Install KATS'}
+        {installed
+          ? <button type="button" className="kats-pwa-install-action is-installed" onClick={() => setHelpOpen(value => !value)}>
+              <Check size={16} aria-hidden="true"/> Already installed
+            </button>
+          : <button type="button" className="kats-pwa-install-action" onClick={() => requestInstall(installEvent, setInstallEvent, setHelpOpen)}>
+              <Download size={16} aria-hidden="true"/> Install KATS
+            </button>}
+        <button type="button" className="kats-pwa-install-action" onClick={() => setHelpOpen(true)}>
+          <Download size={16} aria-hidden="true"/> Reinstall KATS
         </button>
-        {installed && <button type="button" className="kats-pwa-install-action is-installed" onClick={() => setHelpOpen(value => !value)}>
-          <Check size={16} aria-hidden="true"/> Running as app
-        </button>}
-        <span>{installed ? 'Installation options remain available.' : 'If the browser does not show an install prompt, use the instructions below.'}</span>
+        <span>{installed ? 'Reinstall guidance is available above.' : 'Install or reinstall KATS from this panel.'}</span>
       </div>
-      {justInstalled && <p className="kats-pwa-install-help" role="status">The browser accepted the installation. Open KATS from your desktop apps list. This tab will continue to show install options until opened as the standalone app.</p>}
-      {helpOpen && <div className="kats-pwa-install-help">{helpText}</div>}
+      {helpOpen && <div className="kats-pwa-install-help">
+        {installed
+          ? 'To reinstall KATS, first uninstall its current copy from your browser’s installed-app management (Chrome or Edge: browser menu → Apps → Manage apps → KATS → Uninstall). Then return to this page and choose Install KATS. If you only need to launch the existing app, open KATS from the Windows Start menu, taskbar, or your browser’s installed-apps list.'
+          : 'To install KATS for the first time, use the install icon at the right of the Chrome or Edge address bar, or open the browser menu and choose Install page as app. On macOS Safari, choose File → Add to Dock. To reinstall an existing copy, first uninstall it from browser menu → Apps → Manage apps → KATS → Uninstall, then reload this page and choose Install KATS. Firefox desktop does not currently offer the same native PWA installation flow.'}
+      </div>}
     </aside>}
     <button
       type="button"
       className="kats-pwa-install-launcher"
       aria-expanded={expanded}
-      aria-label={expanded ? 'Collapse KATS install panel' : installed ? 'Show KATS reinstall options' : 'Show KATS installation options'}
+      aria-label={expanded ? 'Collapse KATS install panel' : installed ? 'Show installed KATS desktop app options' : 'Show KATS desktop installation options'}
       onClick={() => setExpanded(value => !value)}
     >
       {installed ? <Check size={17} aria-hidden="true"/> : <Monitor size={17} aria-hidden="true"/>}
