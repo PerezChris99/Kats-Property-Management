@@ -1,0 +1,51 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from app.extensions import db
+from app.quickbooks_models import QuickBooksSyncEvent
+from app.quickbooks import enqueue_invoice, enqueue_payment, enqueue_expense
+
+
+def test_invoice_outbox_enqueue_is_idempotent(app):
+    invoice = SimpleNamespace(id="invoice-001")
+    with app.app_context():
+        first, created_first = enqueue_invoice(invoice)
+        second, created_second = enqueue_invoice(invoice)
+        db.session.commit()
+        assert created_first is True
+        assert created_second is False
+        assert first.id == second.id
+        assert first.event_key == "INVOICE:invoice-001:CREATE_INVOICE:v1"
+        assert db.session.query(QuickBooksSyncEvent).count() == 1
+
+
+def test_only_reconciled_payments_are_queued(app):
+    pending = SimpleNamespace(id="payment-pending", status="PENDING_REVIEW", settled_at=None)
+    verified = SimpleNamespace(
+        id="payment-settled", status="RECONCILED",
+        settled_at=datetime.now(timezone.utc),
+    )
+    with app.app_context():
+        no_event, created_pending = enqueue_payment(pending)
+        event, created_verified = enqueue_payment(verified)
+        db.session.commit()
+        assert no_event is None
+        assert created_pending is False
+        assert created_verified is True
+        assert event.source_id == "payment-settled"
+        assert db.session.query(QuickBooksSyncEvent).count() == 1
+
+
+def test_only_approved_owner_expenses_are_queued(app):
+    pending = SimpleNamespace(id="expense-pending", status="PENDING_APPROVAL")
+    approved = SimpleNamespace(id="expense-approved", status="APPROVED")
+    with app.app_context():
+        no_event, created_pending = enqueue_expense(pending)
+        event, created_approved = enqueue_expense(approved)
+        db.session.commit()
+        assert no_event is None
+        assert created_pending is False
+        assert created_approved is True
+        assert event.source_type == "EXPENSE"
+        assert event.source_id == "expense-approved"
+        assert db.session.query(QuickBooksSyncEvent).count() == 1
