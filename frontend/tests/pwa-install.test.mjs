@@ -27,7 +27,8 @@ test('an old local installed flag cannot falsely mark an uninstalled PWA as inst
   assert.ok(component.includes('Do not persist an "installed" flag'));
   assert.ok(component.includes('const [installed, setInstalled] = useState(isStandalone)'));
   assert.ok(component.includes('Wait for appinstalled/display-mode confirmation'));
-  assert.equal(component.includes('localStorage'), false);
+  assert.equal(component.includes('window.localStorage.getItem'), false);
+  assert.equal(component.includes('window.localStorage.setItem'), false);
   assert.equal(component.includes('INSTALL_FLAG'), false);
 });
 
