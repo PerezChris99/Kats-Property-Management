@@ -175,4 +175,5 @@ def test_quickbooks_callback_rejects_missing_or_invalid_state(app):
     client = app.test_client()
     response = client.get("/api/v1/quickbooks/callback")
     assert response.status_code == 400
-    assert "state" in response.json.get("error", "").lower() or "authorization" in response.json.get("error", "").lower()
+    message = response.json.get("error", {}).get("message", "").lower()
+    assert "state" in message or "authorization" in message
