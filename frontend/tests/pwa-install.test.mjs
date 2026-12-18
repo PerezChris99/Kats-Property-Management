@@ -77,6 +77,9 @@ test('install control starts as a small floating download button and can be drag
   assert.ok(component.includes('onKeyDown={moveWithKeyboard}'));
   assert.ok(component.includes('Alt + arrow keys to move by keyboard'));
   assert.ok(component.includes('function clampInstallPosition(x, y)'));
+  assert.ok(component.includes('const panelLeft = Math.min(maxPanelLeft, Math.max(12, preferredPanelLeft))'));
+  assert.ok(component.includes('const panelSpace = panelOpensDown ? availableBelow : availableAbove'));
+  assert.ok(component.includes('maxHeight: Math.max(120, Math.min(560, panelSpace - 10))'));
   assert.ok(component.includes('suppressClickRef.current = true'));
   assert.ok(css.includes('width:48px;height:48px'));
   assert.ok(css.includes('pointer-events:none'));
