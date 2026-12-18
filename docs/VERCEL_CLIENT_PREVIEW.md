@@ -76,8 +76,8 @@ values for secrets.
 | `MTN_MOMO_ENABLED` | `false` |
 | `AIRTEL_MONEY_ENABLED` | `false` |
 | `EFRIS_ENABLED` | `false` |
-| `VITE_KATS_PUBLIC_DEMO` | `true` only for the fictional demo |
 | `VITE_KATS_PUBLIC_DEMO` | `true` only while the fictional public demo is enabled |
+| `VITE_KATS_DEMO_PASSWORD` | Shared synthetic-only password, at least 12 characters; remove before official launch |
 
 Use `ops/vercel.env.sample` as a reference. Do not copy placeholders as
 secret values. Vercel supplies `VERCEL`, `VERCEL_ENV` and `VERCEL_URL`;
@@ -85,6 +85,40 @@ do not set them yourself. Optional SMTP settings are only needed to test
 email invitations and recovery.
 
 After changing environment variables, redeploy the project.
+
+
+
+## Isolated Mukono review database provisioning
+
+The Mukono demonstration data is created only by an explicit operator-run process.
+It is not part of a Vercel deployment and it must never run against the live
+Kats Properties database.
+
+- The operator workflow is implemented in `ops/setup_mukono_neon_demo.py`.
+  It pins the approved Neon project and branch, validates the direct migration
+  owner URL separately from the pooled runtime URL, and requires explicit
+  operator confirmation flags before it changes the demo branch.
+- `ops/seed_mukono_demo.py` creates the fictional records only on the approved
+  branch `br-aged-art-bc5duvy4`. `ops/verify_mukono_demo.py` checks the expected
+  synthetic tenant/property/invoice counts and double-entry ledger totals.
+- Use the dedicated `katsproperty_owner` direct TLS connection only for
+  Alembic migrations and one-off seed operations. The deployed app must use
+  the restricted `kats_runtime` login over the dedicated Neon pooler with
+  `sslmode=verify-full`. The runtime role is NOLOGIN-restricted from role
+  inheritance/role switching, is not a superuser, and must not have
+  `BYPASSRLS`.
+- The verification tool checks database role membership, runtime table/sequence
+  grants, default privileges and that FORCE-RLS tables return no rows without
+  an authenticated actor context.
+- Migrations are applied through the current Alembic head. Migration
+  `0039_query_path_indexes` adds bounded-search indexes; the required
+  PostgreSQL `pg_trgm` extension and trigram indexes must exist before
+  accepting production-like load.
+- Never copy Neon connection strings, passwords or operator credentials into
+  source control, Vite variables, browser code or this document.
+
+The script is an operator utility, not a customer-facing setup wizard. Protect
+the database branch and seed credentials independently of the Vercel preview.
 
 ## Verify the deployment
 
@@ -114,7 +148,7 @@ This isolated review dataset is **fictional** and this configuration is **not a 
 
 Set the Vercel **Root Directory: repo root** so the root `vercel.json` can route both services. The application is split between the React/Vite frontend and Flask API without creating two independent public hosts.
 
-Vercel Hobby and Pro plans have different deployment, collaboration and scheduled-function capabilities. Confirm the active plan's current limits before relying on a recurring Vercel Cron or team-only protection feature. Keep Hostwares production hosting and all production databases, mail credentials and payment-provider accounts separate from this fictional preview.
+Vercel Hobby and Pro plans have different deployment, collaboration and scheduled-function capabilities. Confirm the active plan's current limits before relying on recurring Vercel Cron or team-only protection features. Keep the public demo flag and synthetic password confined to the isolated review project; they are not production login credentials. Keep Hostwares production hosting and all production databases, mail credentials and payment-provider accounts separate from this fictional preview.
 
 The current request path rate limiter uses Neon PostgreSQL through `katsdb://`; Redis is not configured in the review sample. The Celery tasks remain available for a separately operated worker/Beat deployment. The scheduled web-runtime path is configured separately in `vercel.json` and must be authenticated with `CRON_SECRET`.
 
