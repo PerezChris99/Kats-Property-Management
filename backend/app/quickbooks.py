@@ -640,14 +640,26 @@ def queue_quickbooks_sync(user):
     expenses = db.session.query(Expense).filter(Expense.status == "APPROVED").order_by(Expense.created_at).limit(5000).all()
     created = 0
     for invoice in invoices:
-        _, fresh = enqueue_invoice(invoice)
+        event, fresh = enqueue_invoice(invoice)
         created += int(fresh)
+        if event.status == "BLOCKED":
+            event.status = "PENDING"
+            event.next_attempt_at = None
+            event.last_error_code = None
     for payment in payments:
-        _, fresh = enqueue_payment(payment)
+        event, fresh = enqueue_payment(payment)
         created += int(fresh)
+        if event and event.status == "BLOCKED":
+            event.status = "PENDING"
+            event.next_attempt_at = None
+            event.last_error_code = None
     for expense in expenses:
-        _, fresh = enqueue_expense(expense)
+        event, fresh = enqueue_expense(expense)
         created += int(fresh)
+        if event and event.status == "BLOCKED":
+            event.status = "PENDING"
+            event.next_attempt_at = None
+            event.last_error_code = None
     audit(user, "quickbooks.sync_queued", "quickbooks", "financial-history",
           invoices=len(invoices), payments=len(payments), expenses=len(expenses),
           new_events=created)
@@ -669,7 +681,11 @@ def queue_quickbooks_sync(user):
 @quickbooks_api.post("/quickbooks/disconnect")
 @roles("OWNER", "SUPER_ADMIN")
 def disconnect_quickbooks(user):
-    row = _connection()
+    row = (db.session.query(QuickBooksConnection)
+           .order_by(QuickBooksConnection.updated_at.desc(), QuickBooksConnection.id.desc())
+           .with_for_update().first())
+    if not row:
+        return fail("No QuickBooks connection exists", 404)
     row.status = "DISCONNECTED"
     row.access_token_ciphertext = ""
     row.refresh_token_ciphertext = ""

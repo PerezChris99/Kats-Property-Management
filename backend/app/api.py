@@ -718,6 +718,8 @@ def add_invoice(user):
         db.session.add(LedgerEntry(invoice_id=invoice.id, event="INVOICE_ISSUED", amount_ugx=total))
         from .finance.ledger import post_invoice
         post_invoice(invoice, [(kind, amount) for kind, _, _, _, amount in prepared], actor_id=user.id)
+        from .quickbooks import enqueue_invoice
+        enqueue_invoice(invoice)
         audit(user, "invoice.issue", "invoice", invoice.id)
         from .notifications import notify_operational_event
         recipient_id = db.session.query(Tenant.user_id).filter_by(id=lease.tenant_id).scalar()
@@ -831,6 +833,8 @@ def approve_payment(user, payment_id):
     post_receipt_journal(payment)
     from .finance.ledger import post_payment
     post_payment(payment, invoice, actor_id=user.id)
+    from .quickbooks import enqueue_payment
+    enqueue_payment(payment)
     audit(user, "payment.approve", "payment", payment.id)
     from .notifications import notify_operational_event
     recipient_id = db.session.query(Tenant.user_id).filter_by(id=invoice.tenant_id).scalar()
@@ -996,6 +1000,8 @@ def review_expense(user,expense_id):
     if decision=="APPROVE":
         from .finance.ledger import post_expense
         post_expense(expense, actor_id=user.id)
+        from .quickbooks import enqueue_expense
+        enqueue_expense(expense)
     audit(user,"expense.review","expense",expense.id,decision=decision,reason=reason)
     from .notifications import notify_operational_event
     notify_operational_event(

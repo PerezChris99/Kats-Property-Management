@@ -42,6 +42,10 @@ celery_app.conf.update(
             "task": "app.tasks.dispatch_notice_and_reminder_emails",
             "schedule": crontab(minute="*/5"),
         },
+        "quickbooks-accounting-sync": {
+            "task": "app.tasks.sync_quickbooks",
+            "schedule": crontab(minute="*/5"),
+        },
         "lease-expiry-daily": {
             "task": "app.tasks.generate_lease_expiries",
             "schedule": crontab(minute=10, hour=9),
@@ -165,3 +169,14 @@ def dispatch_notice_and_reminder_emails():
             "reminder_emails": dispatch_notification_emails(),
             "tenant_communications": dispatch_communication_emails(),
         }
+
+
+
+@celery_app.task(name="app.tasks.sync_quickbooks",
+                 autoretry_for=(Exception,), retry_backoff=True,
+                 retry_kwargs={"max_retries": 3})
+def sync_quickbooks():
+    from app import create_app
+    from app.quickbooks import dispatch_quickbooks_batch
+    with create_app().app_context():
+        return dispatch_quickbooks_batch()

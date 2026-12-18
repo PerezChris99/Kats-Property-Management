@@ -118,6 +118,8 @@ def generate_monthly_rent(target_month: date, actor: User | None = None):
             db.session.add(LedgerEntry(invoice_id=invoice.id, event="INVOICE_ISSUED", amount_ugx=invoice.total_ugx))
             from .finance.ledger import post_invoice
             post_invoice(invoice, [("RENT", invoice.total_ugx)], actor_id=actor.id)
+            from .quickbooks import enqueue_invoice
+            enqueue_invoice(invoice)
             db.session.add(AuditLog(
                 actor_id=actor.id, action="billing.monthly_invoice_issued",
                 target_type="invoice", target_id=invoice.id,
