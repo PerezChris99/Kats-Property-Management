@@ -256,7 +256,7 @@ export function ChartPanel({ title, endpoint, kind, className = '', periodView, 
       </div>)}
   </article>;
 }
-function PortfolioMetrics() {
+function PropertyMetrics() {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState({status:'loading', data:null, error:''});
   useEffect(() => {
@@ -264,7 +264,7 @@ function PortfolioMetrics() {
     setState({status:'loading', data:null, error:''});
     api('analytics/landlord/portfolio', {signal:controller.signal})
       .then(data => {
-        if (!Array.isArray(data?.points)) throw new Error('Invalid portfolio response');
+        if (!Array.isArray(data?.points)) throw new Error('Invalid property analytics response');
         if (!controller.signal.aborted) setState({status:'ready', data, error:''});
       })
       .catch(error => { if (!controller.signal.aborted)
@@ -274,13 +274,13 @@ function PortfolioMetrics() {
   const points = state.data?.points || [];
   const total = key => points.reduce((sum, point) => sum + Number(point[key] || 0), 0);
   return <section className="kats-portfolio-summary" aria-label="Property overview">
-    <SectionHeading title="Portfolio snapshot"
+    <SectionHeading title="Property snapshot"
       description="Recorded property and unit totals, refreshed directly from the database."/>
-    {state.status === 'loading' && <DataStatus mode="loading" label="Portfolio"/>}
-    {state.status === 'error' && <DataStatus mode="error" label="Portfolio"
+    {state.status === 'loading' && <DataStatus mode="loading" label="Properties"/>}
+    {state.status === 'error' && <DataStatus mode="error" label="Properties"
       error={state.error} onRetry={() => setRevision(value=>value+1)}/>}
     {state.status === 'ready' && (points.length === 0
-      ? <DataStatus mode="empty" label="Portfolio"/>
+      ? <DataStatus mode="empty" label="Properties"/>
       : <div className="stat-grid">
           <MetricTile label="Properties" value={points.length.toLocaleString('en-UG')}/>
           <MetricTile label="Units" value={total('value').toLocaleString('en-UG')}/>
@@ -311,7 +311,7 @@ function ChartDisclosure({ title, description, children }) {
 }
 
 export function LandlordAnalytics() {
-  return <section className="kats-analytics" aria-label="Live portfolio analytics">
+  return <section className="kats-analytics" aria-label="Live property analytics">
     <PeriodDashboard>{(view, refresh) => <>
       <SectionHeading title="Finance and occupancy"
         description="Financial performance follows one selected period; occupancy reflects current room states."/>
@@ -319,7 +319,7 @@ export function LandlordAnalytics() {
         <ChartPanel title="Invoicing and verified collections"
           endpoint="analytics/landlord/monthly" kind="monthly-line"
           className="kats-chart-wide" periodView={view} onPeriodRefresh={refresh}/>
-        <ChartPanel title="Portfolio occupancy"
+        <ChartPanel title="Property occupancy"
           endpoint="analytics/landlord/occupancy" kind="donut"/>
       </div>
       <ChartDisclosure title="Explore property-level insights"
@@ -333,7 +333,7 @@ export function LandlordAnalytics() {
             endpoint="analytics/landlord/property-scores" kind="performance"
             className="kats-chart-wide"/>
         </div>
-        <PortfolioMetrics/>
+        <PropertyMetrics/>
       </ChartDisclosure>
     </>}</PeriodDashboard>
   </section>;

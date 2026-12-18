@@ -7,7 +7,7 @@ import { NotificationCenter } from './NotificationCenter';
 import { AppUpdateNotice, CheckAppUpdatesButton } from './AppUpdateNotice';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 const LandlordAnalytics = lazy(() => import('./charts/WorkspaceAnalytics').then(m => ({default:m.LandlordAnalytics})));
-const TenantAnalytics = lazy(() => import('./charts/WorkspaceAnalytics').then(m => ({default:m.TenantAnalytics})));
+
 const MaintenanceAgingPage = lazy(() => import('./MaintenanceAgingPage'));
 const AssetsPage = lazy(() => import('./AssetsPage'));
 const WorkspaceSearchPage = lazy(() => import('./WorkspaceSearchPage'));

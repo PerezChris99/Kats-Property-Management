@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Activity, Bell, BookOpen, Building2, CalendarRange, ChartColumnIncreasing, ChevronRight, ClipboardCheck, CreditCard, Gauge, FileCheck2, FileClock, FileText, FolderLock, House, KeyRound, LayoutDashboard, LogOut, Mail, Menu, ReceiptText, Settings2, ShieldCheck, Smartphone, Users, Wallet, Wrench, X } from 'lucide-react';
 export const COMPACT_GROUPS = [
     { title: 'Overview', label: 'Overview', icon: LayoutDashboard, pages: ['dashboard'] },
-    { title: 'Properties', label: 'Properties', icon: Building2, pages: ['properties','rooms','tenants'] },
+    { title: 'Properties', label: 'Properties', icon: Building2, pages: ['properties','buildings','rooms','tenants'] },
     { title: 'Tenancy', label: 'Tenancy & notices', icon: Users, pages: ['leases','renewals','communications','disputes'] },
     { title: 'Payments', label: 'Payments & accounts', icon: Wallet, pages: ['invoices','proration','payments','mobile-money','receipts','statements','efris','quickbooks','expenses','expense-approvals','finance-health','journal-control','general-ledger','bank-reconciliation','arrears'] },
     { title: 'Operations', label: 'Property operations', icon: Wrench, pages: ['maintenance','maintenance-aging','preventive-maintenance','work-orders','utilities','assignments'] },
