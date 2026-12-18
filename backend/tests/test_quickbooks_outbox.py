@@ -68,3 +68,20 @@ def test_customer_display_names_are_unique_and_deterministic(app, monkeypatch):
         second = _ensure_customer(SimpleNamespace(realm_id="realm-01"), tenant)
         assert first == second == "987"
         assert calls[0]["DisplayName"] == "Jane Tenant (12345678)"
+
+
+
+def test_quickbooks_oauth_tokens_and_sync_records_are_forced_under_postgres_rls():
+    from pathlib import Path
+    migration = (Path(__file__).resolve().parents[1]
+                 / "migrations" / "versions" / "0043_quickbooks_sync.py").read_text()
+    for table in (
+        "quickbooks_oauth_states",
+        "quickbooks_connections",
+        "quickbooks_object_maps",
+        "quickbooks_sync_events",
+    ):
+        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in migration
+        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in migration
+    assert "'OWNER','SUPER_ADMIN','SERVICE'" in migration
+    assert "'OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE'" in migration

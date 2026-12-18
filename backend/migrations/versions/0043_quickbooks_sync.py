@@ -87,24 +87,39 @@ def upgrade():
                     ["source_type", "source_id"])
 
     if op.get_bind().dialect.name == "postgresql":
-        for table in ("quickbooks_object_maps", "quickbooks_sync_events"):
+        # OAuth state hashes and encrypted refresh tokens are just as sensitive
+        # as the outbound map/outbox. Apply RLS + FORCE to every QBO table.
+        op.execute("ALTER TABLE quickbooks_oauth_states ENABLE ROW LEVEL SECURITY")
+        op.execute("ALTER TABLE quickbooks_oauth_states FORCE ROW LEVEL SECURITY")
+        op.execute("""
+            CREATE POLICY quickbooks_oauth_states_owner_service
+            ON quickbooks_oauth_states FOR ALL
+            USING (
+                current_setting('kats.actor_role', true) IN ('OWNER','SUPER_ADMIN','SERVICE')
+            ) WITH CHECK (
+                current_setting('kats.actor_role', true) IN ('OWNER','SUPER_ADMIN','SERVICE')
+            )
+        """)
+        for table in ("quickbooks_connections", "quickbooks_object_maps", "quickbooks_sync_events"):
             op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
             op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
             op.execute(f"""
                 CREATE POLICY {table}_staff_service ON {table}
                 FOR ALL USING (
                     current_setting('kats.actor_role', true) IN
-                    ('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
+                    ('OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
                 ) WITH CHECK (
                     current_setting('kats.actor_role', true) IN
-                    ('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
+                    ('OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
                 )
             """)
 
 
 def downgrade():
     if op.get_bind().dialect.name == "postgresql":
-        for table in ("quickbooks_sync_events", "quickbooks_object_maps"):
+        op.execute("DROP POLICY IF EXISTS quickbooks_oauth_states_owner_service ON quickbooks_oauth_states")
+        op.execute("ALTER TABLE quickbooks_oauth_states DISABLE ROW LEVEL SECURITY")
+        for table in ("quickbooks_sync_events", "quickbooks_object_maps", "quickbooks_connections"):
             op.execute(f"DROP POLICY IF EXISTS {table}_staff_service ON {table}")
             op.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
     op.drop_index("ix_qbo_sync_source", table_name="quickbooks_sync_events")
