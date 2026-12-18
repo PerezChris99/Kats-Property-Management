@@ -720,6 +720,8 @@ def add_invoice(user):
         post_invoice(invoice, [(kind, amount) for kind, _, _, _, amount in prepared], actor_id=user.id)
         from .quickbooks import enqueue_invoice
         enqueue_invoice(invoice)
+        from .efris_gateway import enqueue_efris_invoice
+        enqueue_efris_invoice(invoice, actor_id=user.id)
         audit(user, "invoice.issue", "invoice", invoice.id)
         from .notifications import notify_operational_event
         recipient_id = db.session.query(Tenant.user_id).filter_by(id=lease.tenant_id).scalar()

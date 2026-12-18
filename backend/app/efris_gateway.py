@@ -45,6 +45,28 @@ def gateway():
         raise FiscalAdapterUnavailable("Approved URA adapter is not installed")
     return _adapter_factory()
 
+def enqueue_efris_invoice(invoice, actor_id=None):
+    """Queue automatic fiscalization for an issued invoice; not URA acceptance."""
+    key = "efris-invoice-" + invoice.id
+    existing = db.session.query(FiscalSubmission).filter_by(idempotency_key=key).first()
+    if existing:
+        return existing, False
+    item = FiscalSubmission(
+        invoice_id=invoice.id,
+        document_type="INVOICE",
+        idempotency_key=key,
+        state="PENDING_FISCALIZATION",
+        payload={
+            "invoice_number": invoice.invoice_number,
+            "net_amount_ugx": invoice.total_ugx - invoice.credit_ugx,
+            "paid_ugx": invoice.paid_ugx,
+        },
+    )
+    db.session.add(item)
+    db.session.flush()
+    return item, True
+
+
 def run_fiscal_batch(adapter=None, maximum=20, now=None):
     now=now or datetime.now(timezone.utc)
     if adapter is None:
