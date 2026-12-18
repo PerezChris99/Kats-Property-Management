@@ -32,10 +32,11 @@ def upgrade():
             "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
         },
     ) as batch:
-        batch.add_column(sa.Column(
-            "floor_id", sa.String(36),
-            sa.ForeignKey("floors.id", ondelete="RESTRICT", name="fk_rooms_floor_id_floors"), nullable=True,
-        ))
+        batch.add_column(sa.Column("floor_id", sa.String(36), nullable=True))
+        batch.create_foreign_key(
+            "fk_rooms_floor_id_floors", "floors", ["floor_id"], ["id"],
+            ondelete="RESTRICT",
+        )
     op.create_index("ix_rooms_floor_id", "rooms", ["floor_id"])
 
 def downgrade():

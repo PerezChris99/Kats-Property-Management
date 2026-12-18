@@ -6,14 +6,24 @@ down_revision="0013_account_tokens"
 branch_labels=None
 depends_on=None
 def upgrade():
-    op.add_column("expenses",sa.Column("idempotency_key",sa.String(128)))
-    op.add_column("expenses",sa.Column("status",sa.String(24),nullable=False,
-                                       server_default="REVIEW_REQUIRED"))
-    op.add_column("expenses",sa.Column("reviewed_by",sa.String(36),
-                    sa.ForeignKey("users.id",ondelete="RESTRICT")))
-    op.add_column("expenses",sa.Column("reviewed_at",sa.DateTime(timezone=True)))
-    op.add_column("expenses",sa.Column("reversal_reason",sa.String(500)))
-    with op.batch_alter_table("expenses") as batch:
+    with op.batch_alter_table(
+        "expenses",
+        naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        },
+    ) as batch:
+        batch.add_column(sa.Column("idempotency_key", sa.String(128)))
+        batch.add_column(sa.Column(
+            "status", sa.String(24), nullable=False,
+            server_default="REVIEW_REQUIRED",
+        ))
+        batch.add_column(sa.Column("reviewed_by", sa.String(36), nullable=True))
+        batch.add_column(sa.Column("reviewed_at", sa.DateTime(timezone=True)))
+        batch.add_column(sa.Column("reversal_reason", sa.String(500)))
+        batch.create_foreign_key(
+            "fk_expenses_reviewed_by_users", "users", ["reviewed_by"], ["id"],
+            ondelete="RESTRICT",
+        )
         batch.create_unique_constraint("uq_expense_idempotency", ["idempotency_key"])
         batch.create_check_constraint(
             "ck_expense_state",
