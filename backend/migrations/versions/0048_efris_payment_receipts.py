@@ -13,11 +13,11 @@ def upgrade():
     # as PostgreSQL production. PostgreSQL executes native ALTER statements.
     with op.batch_alter_table("efris_submissions") as batch:
         batch.drop_constraint("uq_fiscal_document_intent", type_="unique")
-        batch.add_column(sa.Column(
-            "payment_id", sa.String(36),
-            sa.ForeignKey("payments.id", ondelete="RESTRICT"),
-            nullable=True,
-        ))
+        batch.add_column(sa.Column("payment_id", sa.String(36), nullable=True))
+        batch.create_foreign_key(
+            "fk_efris_submissions_payment", "payments",
+            ["payment_id"], ["id"], ondelete="RESTRICT",
+        )
         batch.create_check_constraint(
             "ck_efris_submission_document_link",
             "(document_type = 'INVOICE' AND payment_id IS NULL) OR "
@@ -45,6 +45,7 @@ def downgrade():
     op.drop_index("uq_fiscal_invoice_intent", table_name="efris_submissions")
     with op.batch_alter_table("efris_submissions") as batch:
         batch.drop_constraint("ck_efris_submission_document_link", type_="check")
+        batch.drop_constraint("fk_efris_submissions_payment", type_="foreignkey")
         batch.drop_column("payment_id")
         batch.create_unique_constraint(
             "uq_fiscal_document_intent", ["invoice_id", "document_type"],
