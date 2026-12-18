@@ -1575,26 +1575,83 @@ def terminate_lease(user, lease_id):
         return jsonify(lease=serialize(lease, "id", "status"))
     if lease.status != "ACTIVE":
         return fail("Only active leases can be terminated", 409)
-    move_out = db.session.query(Inspection).filter_by(
-        lease_id=lease.id, kind="MOVE_OUT"
-    ).order_by(Inspection.created_at.desc(), Inspection.id.desc()).first()
-    if not move_out:
-        return fail("A move-out inspection is required before termination", 409)
     room = db.session.query(Room).filter_by(id=lease.room_id).with_for_update().first()
+    if not room:
+        abort(404)
+    tenant = db.session.query(Tenant).filter_by(id=lease.tenant_id).with_for_update().first()
+    if not tenant:
+        abort(404)
+
+    # A termination creates a durable tenant-facing notice before access is
+    # revoked. A tenant may have other active tenancies; only disable their
+    # account when this was the final active tenancy.
+    from .communication_models import TenantCommunication, TenantCommunicationRecipient
+    from .notifications import notify_operational_event
+    account = db.session.get(User, tenant.user_id) if tenant.user_id else None
+    email = (tenant.email or (account.email if account else None) or "").strip().lower() or None
+    message = TenantCommunication(
+        subject="Your tenancy has been terminated",
+        body=("Your tenancy has been terminated. Reason: " + reason +
+              ". Please contact your landlord or property manager to discuss next steps."),
+        audience="INDIVIDUAL",
+        property_id=room.property_id,
+        created_by=user.id,
+    )
+    db.session.add(message)
+    db.session.flush()
+    recipient = TenantCommunicationRecipient(
+        communication_id=message.id,
+        tenant_id=tenant.id,
+        tenant_user_id=tenant.user_id,
+        email_address=email,
+        email_status="PENDING" if email else "SKIPPED",
+    )
+    db.session.add(recipient)
+
     previous = room.status
     lease.status = "TERMINATED"
     room.status = "CLEANING"
     db.session.add(RoomStateHistory(
         room_id=room.id, old_status=previous, new_status="CLEANING",
-        reason="Lease termination: " + reason, actor_id=user.id
+        reason="Tenancy termination: " + reason, actor_id=user.id
     ))
+
+    active_other = db.session.query(Lease.id).filter(
+        Lease.tenant_id == tenant.id,
+        Lease.status == "ACTIVE",
+        Lease.id != lease.id,
+    ).first()
+    account_revoked = False
+    if account and not active_other and account.is_active:
+        notify_operational_event(
+            "tenancy-terminated:" + lease.id,
+            "TENANCY_TERMINATED",
+            message.subject,
+            message.body,
+            user_ids=(account.id,),
+            exclude_user_id=user.id,
+        )
+        account.is_active = False
+        account.session_version += 1
+        db.session.query(RefreshSession).filter_by(
+            user_id=account.id, revoked_at=None
+        ).update(
+            {RefreshSession.revoked_at: datetime.now(timezone.utc)},
+            synchronize_session=False,
+        )
+        account_revoked = True
     audit(user, "lease.terminate", "lease", lease.id,
-          reason=reason, move_out_inspection_id=move_out.id)
+          reason=reason, communication_id=message.id,
+          account_access_revoked=account_revoked,
+          move_out_inspection="Not required by the current client workflow")
     db.session.commit()
     return jsonify(
         lease=serialize(lease, "id", "status"),
         room=serialize(room, "id", "status"),
-        warning="Deposit settlement and any outstanding balance require separate approval."
+        account_access_revoked=account_revoked,
+        communication=serialize(message, "id", "subject", "created_at"),
+        email_queued=bool(email),
+        warning="Notice queued for delivery; queued email is not proof of delivery. Deposit settlement and outstanding balances require separate approval."
     )
 
 
