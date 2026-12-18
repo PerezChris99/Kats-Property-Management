@@ -32,6 +32,7 @@ const RoomPlacementPage = lazy(() => import('./AccountScreens').then(m => ({ def
 const NotificationsPage = lazy(() => import('./Modules').then(m => ({ default: m.NotificationsPage })));
 const CommunicationsPage = lazy(() => import('./Modules').then(m => ({ default: m.CommunicationsPage })));
 const InvoicesPage = lazy(() => import('./Modules').then(m => ({ default: m.InvoicesPage })));
+const QuickBooksPage = lazy(() => import('./Modules').then(m => ({ default: m.QuickBooksPage })));
 const InspectionsPage = lazy(() => import('./Modules').then(m => ({ default: m.InspectionsPage })));
 const MobileMoneyPage = lazy(() => import('./Modules').then(m => ({ default: m.MobileMoneyPage })));
 const FiscalPage = lazy(() => import('./Modules').then(m => ({ default: m.FiscalPage })));
@@ -802,6 +803,8 @@ function Portal({ user, logout, systemReady }) {
            'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging',
            'preventive-maintenance', 'disputes', 'expenses', 'expense-approvals',
            'reports', 'trends', 'arrears',
+           ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN'
+             ? ['quickbooks'] : []),
            ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || user.role === 'ACCOUNTANT'
              ? ['finance-health', 'journal-control', 'general-ledger', 'bank-reconciliation',
                 'statements', 'receipts', 'mobile-money', 'efris'] : []),
@@ -842,6 +845,7 @@ function Portal({ user, logout, systemReady }) {
                 page === 'notifications' && nav.includes(page) ? <NotificationsPage /> :
                 page === 'communications' && nav.includes(page) ? <CommunicationsPage user={user}/> :
                 page === 'invoices' && nav.includes(page) ? <InvoicesPage user={user}/> :
+                page === 'quickbooks' && nav.includes(page) ? <QuickBooksPage user={user}/> :
                 page === 'inspections' && nav.includes(page) ? <InspectionsPage user={user}/> :
                     page === 'mobile-money' && nav.includes(page) ? <MobileMoneyPage /> : page === 'efris' && nav.includes(page) ? <FiscalPage /> :
                         page === 'documents' && nav.includes(page) ? <DocumentsPage /> : page === 'legal' && nav.includes(page) ? <LegalAdminPage /> :
@@ -956,7 +960,7 @@ export default function App() {
         <Route key={slug} path={'/'+slug} element={<LegalPage slug={slug}/>}/>
       )}
     </Route>
-    {['dashboard', 'properties', 'buildings', 'floors', 'rooms', 'room-placement', 'portfolio-editor', 'tenants', 'leases', 'proration', 'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging', 'assets', 'expenses', 'expense-approvals', 'reports', 'trends', 'arrears', 'finance-health', 'journal-control', 'general-ledger', 'bank-reconciliation', 'search', 'statements', 'receipts', 'users', 'invitations', 'permissions', 'assignments', 'notifications', 'inspections', 'renewals', 'deposits', 'work-orders', 'settings', 'mobile-money', 'efris', 'documents', 'legal', 'audit', 'inquiries', 'privacy-requests', 'disputes', 'preventive-maintenance', 'communications', 'security', 'more'].map(path => <Route key={path} path={'/' + path} element={user ? <Portal user={user} logout={logout} systemReady={systemReady}/> : <Navigate to="/login" replace/>}/>)}
+    {['dashboard', 'properties', 'buildings', 'floors', 'rooms', 'room-placement', 'portfolio-editor', 'tenants', 'leases', 'proration', 'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging', 'assets', 'expenses', 'expense-approvals', 'reports', 'trends', 'arrears', 'finance-health', 'journal-control', 'general-ledger', 'bank-reconciliation', 'search', 'statements', 'receipts', 'users', 'invitations', 'permissions', 'assignments', 'notifications', 'inspections', 'renewals', 'deposits', 'work-orders', 'settings', 'mobile-money', 'efris', 'documents', 'legal', 'audit', 'inquiries', 'privacy-requests', 'disputes', 'preventive-maintenance', 'communications', 'quickbooks', 'security', 'more'].map(path => <Route key={path} path={'/' + path} element={user ? <Portal user={user} logout={logout} systemReady={systemReady}/> : <Navigate to="/login" replace/>}/>)}
     {['dashboard', 'payments', 'invoices', 'receipts', 'maintenance', 'lease', 'profile'].map(path => <Route key={'tenant-' + path} path={'/tenant/' + path} element={<Navigate to={path === 'lease' ? '/dashboard' : path === 'profile' ? '/security' : '/' + path} replace/>}/>)}
     {['dashboard', 'rooms', 'maintenance', 'inspections', 'payments', 'profile'].map(path => <Route key={'caretaker-' + path} path={'/caretaker/' + path} element={<Navigate to={path === 'profile' ? '/security' : '/' + path} replace/>}/>)}
     {['users', 'roles', 'permissions', 'integrations', 'efris', 'payments', 'audit-logs', 'legal-pages', 'system-settings'].map(path => <Route key={'admin-' + path} path={'/admin/' + path} element={<Navigate to={path === 'audit-logs' ? '/audit' : path === 'legal-pages' ? '/legal' : path === 'system-settings' ? '/security' :

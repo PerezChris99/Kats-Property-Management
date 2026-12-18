@@ -5,7 +5,7 @@ export const COMPACT_GROUPS = [
     { title: 'Overview', label: 'Overview', icon: LayoutDashboard, pages: ['dashboard'] },
     { title: 'Properties', label: 'Properties', icon: Building2, pages: ['properties','rooms','tenants'] },
     { title: 'Tenancy', label: 'Tenancy & notices', icon: Users, pages: ['leases','renewals','communications','disputes'] },
-    { title: 'Payments', label: 'Payments & accounts', icon: Wallet, pages: ['invoices','proration','payments','mobile-money','receipts','statements','efris','expenses','expense-approvals','finance-health','journal-control','general-ledger','bank-reconciliation','arrears'] },
+    { title: 'Payments', label: 'Payments & accounts', icon: Wallet, pages: ['invoices','proration','payments','mobile-money','receipts','statements','efris','quickbooks','expenses','expense-approvals','finance-health','journal-control','general-ledger','bank-reconciliation','arrears'] },
     { title: 'Operations', label: 'Property operations', icon: Wrench, pages: ['maintenance','maintenance-aging','preventive-maintenance','work-orders','utilities','assignments'] },
     { title: 'Management', label: 'Management & records', icon: ShieldCheck, pages: ['reports','trends','documents','notifications','inquiries','users','invitations','permissions','legal','audit','settings','privacy-requests','security'] }
 ];
@@ -70,6 +70,7 @@ export const PAGE_META = {
     receipts: { label: 'Receipts', icon: ReceiptText },
     statements: { label: 'Statements', icon: FileText },
     efris: { label: 'EFRIS', icon: FileCheck2 },
+    quickbooks: { label: 'QuickBooks sync', icon: ReceiptText },
     'finance-health': { label: 'Reconciliation', icon: ClipboardCheck },
     arrears: { label: 'Overdue rent', icon: FileClock },
     'journal-control': { label: 'Receipt journal', icon: FileText },

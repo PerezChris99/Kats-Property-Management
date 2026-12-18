@@ -1155,3 +1155,122 @@ export function InvoicesPage({ user }) {
             })}</div>}
     </section>;
 }
+
+export function QuickBooksPage({ user }) {
+    const [status, setStatus] = useState(null);
+    const [events, setEvents] = useState([]);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const canManage = ['OWNER', 'SUPER_ADMIN'].includes(user.role);
+
+    const load = useCallback(async () => {
+        try {
+            const [connection, history] = await Promise.all([
+                api('quickbooks/status'),
+                api('quickbooks/events'),
+            ]);
+            setStatus(connection);
+            setEvents(history.items || []);
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('connected') === '1') setNotice('QuickBooks authorization completed. Confirm the company and account mappings before syncing.');
+        if (params.get('connected') === '0') setNotice('QuickBooks authorization was cancelled.');
+        void load();
+    }, [load]);
+
+    function connect() {
+        window.location.assign('/api/v1/quickbooks/connect');
+    }
+    async function sync() {
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const result = await api('quickbooks/sync', { method: 'POST', body: JSON.stringify({}) });
+            setNotice(result.message || 'Financial records queued for sync.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+    async function disconnect() {
+        if (!window.confirm('Disconnect this QuickBooks company? Existing mappings and audit records will be retained.')) return;
+        setBusy(true);
+        setError('');
+        try {
+            const result = await api('quickbooks/disconnect', { method: 'POST', body: JSON.stringify({}) });
+            setNotice(result.message);
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="page">
+        <span className="eyebrow">ACCOUNTING INTEGRATION</span>
+        <h1>QuickBooks Online</h1>
+        <p>Sync KATS-issued invoices, independently verified tenant payments, and approved landlord expenses to the connected QuickBooks company.</p>
+        <Notice error={error}/>
+        {notice && <p className="module-card" role="status">{notice}</p>}
+        {loading ? <p role="status">Checking QuickBooks connection…</p> : <>
+            <article className="module-card">
+                <div className="page-head">
+                    <div><h2>Connection</h2>
+                        <p>Status: <strong>{txt(status?.status || 'NOT_CONNECTED')}</strong></p>
+                        <p>Environment: {txt(status?.environment)} · Company ID: {txt(status?.realm_id)}</p>
+                        <p>Last successful sync: {status?.last_sync_at
+                            ? new Date(status.last_sync_at).toLocaleString('en-UG') : 'No successful sync yet'}</p>
+                    </div>
+                    <span className="badge">{status?.connected ? 'Connected' : 'Not connected'}</span>
+                </div>
+                {status?.configured === false && <p className="note">
+                    Server-side Intuit credentials, encryption key, currency, and account/item mappings are not fully configured.
+                </p>}
+                {canManage && <div className="actions">
+                    {!status?.connected && <button type="button" className="button"
+                        disabled={!status?.configured} onClick={connect}>Connect QuickBooks</button>}
+                    {status?.connected && <button type="button" className="button"
+                        disabled={busy} onClick={() => void sync()}>{busy ? 'Queueing…' : 'Queue accounting sync'}</button>}
+                    {status?.status !== 'NOT_CONNECTED' && <button type="button" className="outline-button"
+                        disabled={busy} onClick={() => void disconnect()}>Disconnect</button>}
+                    <button type="button" className="outline-button" onClick={() => void load()}>Refresh</button>
+                </div>}
+                <div className="stat-grid">
+                    <div className="stat"><small>Pending</small><strong>{status?.pending || 0}</strong></div>
+                    <div className="stat"><small>Synced</small><strong>{status?.synced || 0}</strong></div>
+                    <div className="stat"><small>Blocked</small><strong>{status?.blocked || 0}</strong></div>
+                    <div className="stat"><small>Failed</small><strong>{status?.failed || 0}</strong></div>
+                </div>
+                {status?.last_error_code && <p className="note">Latest integration issue: {txt(status.last_error_code)}</p>}
+            </article>
+            <div className="page-head"><h2>Sync register</h2>
+                <button type="button" className="outline-button" onClick={() => void load()}>Refresh history</button>
+            </div>
+            {!events.length ? <Empty>No QuickBooks sync events yet.</Empty> :
+                <div className="module-list">{events.map(event => <article className="module-card" key={txt(event.id)}>
+                    <div className="page-head"><strong>{txt(event.source_type)} · {txt(event.event_type)}</strong>
+                        <span>{txt(event.status)}</span></div>
+                    <p>Source record: {txt(event.source_id)}</p>
+                    <p>Attempts: {event.attempt_count || 0} · Error: {txt(event.last_error_code)}</p>
+                    <small>{event.synced_at
+                        ? 'Synced ' + new Date(event.synced_at).toLocaleString('en-UG')
+                        : 'Queued ' + (event.created_at ? new Date(event.created_at).toLocaleString('en-UG') : '')}</small>
+                </article>)}</div>}
+        </>}
+        <p className="note">A queued event is not a QuickBooks posting. Only a provider response with an external transaction ID changes an event to Synced. Reconcile company currency and account mappings before the first production sync.</p>
+    </section>;
+}
