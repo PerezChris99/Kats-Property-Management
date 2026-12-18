@@ -33,9 +33,9 @@ function isDesktopBrowser() {
 
 function usePwaInstallState() {
   const [installEvent, setInstallEvent] = useState(pendingInstallEvent);
-  // "Installed" means this page is running as an installed app, or the browser
-  // just confirmed installation in this tab. A prior prompt acceptance is not
-  // proof that the app is still installed.
+  // Only report installed while this page is actually running in standalone mode.
+  // appinstalled confirms a completed prompt, not that the app remains installed
+  // after the user later removes it from the browser's app manager.
   const [installed, setInstalled] = useState(isStandalone);
   const [justInstalled, setJustInstalled] = useState(false);
 
@@ -59,15 +59,21 @@ function usePwaInstallState() {
     };
     window.addEventListener('kats:pwa-install-available', available);
     window.addEventListener('kats:pwa-install-complete', complete);
-    media.addEventListener?.('change', updateDisplayMode);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    standaloneMedia.addEventListener?.('change', updateDisplayMode);
+    minimalMedia.addEventListener?.('change', updateDisplayMode);
     return () => {
       window.removeEventListener('kats:pwa-install-available', available);
       window.removeEventListener('kats:pwa-install-complete', complete);
-      media.removeEventListener?.('change', updateDisplayMode);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      standaloneMedia.removeEventListener?.('change', updateDisplayMode);
+      minimalMedia.removeEventListener?.('change', updateDisplayMode);
     };
   }, []);
 
-  return { installEvent, setInstallEvent, installed };
+  return { installEvent, setInstallEvent, installed, justInstalled };
 }
 
 async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
@@ -96,7 +102,7 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
  * collapsed. Install/reinstall instructions remain available in both modes.
  */
 export function PwaInstallNotice() {
-  const { installEvent, setInstallEvent, installed } = usePwaInstallState();
+  const { installEvent, setInstallEvent, installed, justInstalled } = usePwaInstallState();
   const [expanded, setExpanded] = useState(() => !isStandalone());
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -131,6 +137,7 @@ export function PwaInstallNotice() {
         </button>
         <span>{installed ? 'Reinstall guidance is available above.' : 'Install or reinstall KATS from this panel.'}</span>
       </div>
+      {justInstalled && <p className="kats-pwa-install-help" role="status">The browser accepted the installation. Open KATS from your desktop apps list. This tab will continue to show install options until opened as the standalone app.</p>}
       {helpOpen && <div className="kats-pwa-install-help">
         {installed
           ? 'To reinstall KATS, first uninstall its current copy from your browser’s installed-app management (Chrome or Edge: browser menu → Apps → Manage apps → KATS → Uninstall). Then return to this page and choose Install KATS. If you only need to launch the existing app, open KATS from the Windows Start menu, taskbar, or your browser’s installed-apps list.'

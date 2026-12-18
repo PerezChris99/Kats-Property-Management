@@ -27,6 +27,15 @@ test('an old local installed flag cannot falsely mark an uninstalled PWA as inst
   assert.ok(component.includes('Do not persist an "installed" flag'));
   assert.ok(component.includes('const [installed, setInstalled] = useState(isStandalone)'));
   assert.ok(component.includes('Wait for appinstalled/display-mode confirmation'));
+  assert.ok(component.includes('const updateDisplayMode = () => setInstalled(isStandalone())'));
+  assert.ok(component.includes('const onFocus = () => {'));
+  assert.ok(component.includes("window.addEventListener('focus', onFocus)"));
+  assert.ok(component.includes("document.addEventListener('visibilitychange', onVisibilityChange)"));
+  assert.ok(component.includes('if (!document.hidden) onFocus()'));
+  assert.ok(component.includes("standaloneMedia.addEventListener?.('change', updateDisplayMode)"));
+  assert.ok(component.includes("minimalMedia.addEventListener?.('change', updateDisplayMode)"));
+  assert.ok(component.includes('return { installEvent, setInstallEvent, installed, justInstalled }'));
+  assert.ok(component.includes('justInstalled && <p className="kats-pwa-install-help" role="status">'));
   assert.equal(component.includes('window.localStorage.getItem'), false);
   assert.equal(component.includes('window.localStorage.setItem'), false);
   assert.equal(component.includes('INSTALL_FLAG'), false);
