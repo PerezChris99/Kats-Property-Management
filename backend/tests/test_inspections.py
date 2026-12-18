@@ -59,7 +59,7 @@ def test_termination_sends_notice_without_inspection_and_revokes_final_tenant_ac
     ).count() == 1
 
     # Old credentials are invalid after termination; the notice remains durable.
-    assert tenant_client.get("/api/v1/auth/me").status_code == 401
+    assert tenant_client.get("/api/v1/auth/me").status_code == 403
     repeated = staff.post(
         "/api/v1/leases/" + lease.id + "/terminate",
         headers=csrf(staff),

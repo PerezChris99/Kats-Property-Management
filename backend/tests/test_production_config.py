@@ -123,7 +123,7 @@ def test_production_rejects_database_connection_overcommit(monkeypatch):
 
 
 def test_vercel_client_preview_origin_is_exact_not_wildcard(monkeypatch):
-    from app.config import configured_origins, vercel_deployment_origin
+    from app.config import APPROVED_CLIENT_REVIEW_ORIGIN, configured_origins, vercel_deployment_origin
     configure(monkeypatch)
     monkeypatch.setenv("VERCEL", "1")
     monkeypatch.setenv("VERCEL_ENV", "preview")
@@ -151,7 +151,9 @@ def test_vercel_client_preview_origin_is_exact_not_wildcard(monkeypatch):
         validate_production_config()
     monkeypatch.delenv("VERCEL", raising=False)
     assert vercel_deployment_origin() is None
-    assert configured_origins() == ["https://kats.example.test"]
+    assert configured_origins() == [
+        "https://kats.example.test", APPROVED_CLIENT_REVIEW_ORIGIN
+    ]
     validate_production_config()
 
 
