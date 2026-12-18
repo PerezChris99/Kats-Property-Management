@@ -126,8 +126,14 @@ def work_orders(request_id):
     elif user.role not in {"OWNER", "MANAGER", "ACCOUNTANT", "SUPER_ADMIN"}:
         abort(403)
     rows = db.session.query(WorkOrder).filter_by(request_id=job.id).order_by(WorkOrder.assigned_at.desc()).limit(100).all()
-    return jsonify(items=[serialize(w, "id", "request_id", "scope", "status", "estimated_cost_ugx",
-                                    "actual_cost_ugx", "assigned_at", "completed_at") for w in rows])
+    if user.role == "CARETAKER":
+        rows = [work for work in rows if work.assigned_user_id == user.id]
+    return jsonify(items=[serialize(
+        work, "id", "request_id", "assigned_user_id", "scope", "status",
+        "estimated_cost_ugx", "actual_cost_ugx", "quotation_document_id",
+        "quotation_amount_ugx", "quotation_status", "quotation_review_reason",
+        "quotation_reviewed_at", "assigned_at", "completed_at"
+    ) for work in rows])
 
 @extra_api.post("/maintenance/<request_id>/work-orders")
 @roles("OWNER", "MANAGER", "SUPER_ADMIN")
@@ -145,11 +151,30 @@ def create_work_order(user, request_id):
             return fail("Invalid technician/employee")
         if worker.role == "CARETAKER" and not assigned_to(worker, job.room_id):
             return fail("Caretaker must be assigned to this room")
+    quote_id = obj.get("quotation_document_id")
+    quote_amount = obj.get("quotation_amount_ugx")
+    quote_doc = None
+    quote_status = "NOT_REQUIRED"
+    if quote_id:
+        quote_doc = db.session.get(Document, quote_id)
+        if (not quote_doc or quote_doc.category != "WORK_ORDER_QUOTE"
+                or quote_doc.status != "UPLOADED" or quote_doc.room_id != job.room_id
+                or quote_doc.owner_user_id != user.id):
+            return fail("Quotation must be a verified private quote uploaded by this manager for the same property unit", 409)
+        quote_amount = ugx(quote_amount, positive=True)
+        quote_status = "PENDING"
+    elif quote_amount is not None:
+        return fail("Upload and attach a verified quotation before entering its amount", 400)
     work = WorkOrder(request_id=job.id, assigned_user_id=assigned,
                      contractor_name=obj.get("contractor_name"),
                      scope=required_string(obj, "scope", 3000),
-                     estimated_cost_ugx=ugx(obj.get("estimated_cost_ugx", 0)))
-    job.status = "ASSIGNED"
+                     estimated_cost_ugx=ugx(obj.get("estimated_cost_ugx", 0)),
+                     quotation_document_id=quote_id,
+                     quotation_amount_ugx=quote_amount,
+                     quotation_status=quote_status,
+                     quotation_submitted_by=user.id if quote_id else None,
+                     status="PENDING_APPROVAL" if quote_id else "OPEN")
+    job.status = "ASSIGNED" if not quote_id else "OPEN"
     db.session.add(work)
     db.session.flush()
     audit(user, "maintenance.work_order", "work_order", work.id, request_id=request_id)
@@ -168,16 +193,73 @@ def create_work_order(user, request_id):
     db.session.commit()
     return jsonify(work_order=serialize(work, "id", "status", "request_id")), 201
 
-@extra_api.post("/work-orders/<work_id>/status")
+@extra_api.post("/work-orders/<work_id>/quote")
+@jwt_required()
+def submit_work_order_quote():
+    user = current_user()
+    if user.role not in {"OWNER", "MANAGER", "SUPER_ADMIN"}:
+        abort(403)
+    return fail("Use the work-order creation form to attach a verified quotation", 409)
+
+
+@extra_api.post("/work-orders/<work_id>/quote/review")
 @roles("OWNER", "MANAGER", "SUPER_ADMIN")
-def complete_work_order(user, work_id):
+def review_work_order_quote(user, work_id):
     work = db.session.query(WorkOrder).filter_by(id=work_id).with_for_update().first()
     if not work:
         abort(404)
     obj = data()
+    decision = required_string(obj, "decision", 20).upper()
+    reason = required_string(obj, "reason", 500)
+    if decision not in ("APPROVE", "REJECT"):
+        return fail("Decision must be APPROVE or REJECT")
+    if work.quotation_status != "PENDING" or not work.quotation_document_id:
+        return fail("There is no quotation awaiting review", 409)
+    if work.quotation_submitted_by == user.id:
+        return fail("The person who submitted the quotation cannot approve it", 403)
+    work.quotation_status = "APPROVED" if decision == "APPROVE" else "REJECTED"
+    work.quotation_approved_by = user.id
+    work.quotation_reviewed_at = datetime.now(timezone.utc)
+    work.quotation_review_reason = reason
+    work.status = "ASSIGNED" if decision == "APPROVE" else "QUOTE_REJECTED"
+    record = db.session.get(MaintenanceRequest, work.request_id)
+    if record:
+        record.status = "ASSIGNED" if decision == "APPROVE" else "OPEN"
+    audit(user, "work_order.quotation_review", "work_order", work.id,
+          decision=decision, reason=reason, quotation_amount_ugx=work.quotation_amount_ugx)
+    if decision == "APPROVE" and work.assigned_user_id:
+        notify_operational_event(
+            "work-order-approved:" + work.id, "WORK_ASSIGNED",
+            "Quotation approved", "The quotation for your assigned work order was approved.",
+            user_ids=(work.assigned_user_id,), exclude_user_id=user.id)
+    db.session.commit()
+    return jsonify(work_order=serialize(
+        work, "id", "status", "quotation_status", "quotation_amount_ugx",
+        "quotation_review_reason", "quotation_reviewed_at"
+    ))
+
+
+@extra_api.post("/work-orders/<work_id>/status")
+@jwt_required()
+def complete_work_order(work_id):
+    user = current_user()
+    work = db.session.query(WorkOrder).filter_by(id=work_id).with_for_update().first()
+    if not work:
+        abort(404)
+    if user.role == "CARETAKER":
+        if work.assigned_user_id != user.id:
+            abort(404)
+        request_record = db.session.get(MaintenanceRequest, work.request_id)
+        if not request_record or not assigned_to(user, request_record.room_id):
+            abort(404)
+    elif user.role not in {"OWNER", "MANAGER", "SUPER_ADMIN"}:
+        abort(403)
+    obj = data()
     state = required_string(obj, "status").upper()
     if state not in ("IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELLED"):
         return fail("Invalid work order state")
+    if work.quotation_status in ("PENDING", "REJECTED") or work.status in ("PENDING_APPROVAL", "QUOTE_REJECTED"):
+        return fail("A quotation must be approved before work can start", 409)
     if work.status in ("CANCELLED", "COMPLETED") and state != work.status:
         return fail("Finalized work orders require a separate correction", 409)
     cost = ugx(obj.get("actual_cost_ugx", work.actual_cost_ugx))

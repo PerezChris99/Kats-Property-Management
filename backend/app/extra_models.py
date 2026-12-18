@@ -70,9 +70,24 @@ class WorkOrder(db.Model):
     status = db.Column(db.String(30), nullable=False, default="OPEN")
     estimated_cost_ugx = db.Column(db.BigInteger, nullable=False, default=0)
     actual_cost_ugx = db.Column(db.BigInteger, nullable=False, default=0)
+    quotation_document_id = db.Column(db.String(36), db.ForeignKey("documents.id", ondelete="RESTRICT"))
+    quotation_amount_ugx = db.Column(db.BigInteger)
+    quotation_status = db.Column(db.String(20), nullable=False, default="NOT_REQUIRED")
+    quotation_submitted_by = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="RESTRICT"))
+    quotation_approved_by = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="RESTRICT"))
+    quotation_reviewed_at = db.Column(db.DateTime(timezone=True))
+    quotation_review_reason = db.Column(db.String(500))
     assigned_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     completed_at = db.Column(db.DateTime(timezone=True))
-    __table_args__ = (CheckConstraint("estimated_cost_ugx >= 0 AND actual_cost_ugx >= 0", name="ck_work_cost"),)
+    __table_args__ = (
+        CheckConstraint("estimated_cost_ugx >= 0 AND actual_cost_ugx >= 0", name="ck_work_cost"),
+        CheckConstraint(
+            "quotation_status IN ('NOT_REQUIRED','PENDING','APPROVED','REJECTED')",
+            name="ck_work_quotation_status",
+        ),
+        CheckConstraint("quotation_amount_ugx IS NULL OR quotation_amount_ugx >= 0",
+                        name="ck_work_quotation_amount"),
+    )
 
 class Document(db.Model):
     __tablename__ = "documents"

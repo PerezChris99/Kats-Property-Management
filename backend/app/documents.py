@@ -18,7 +18,7 @@ documents_api = Blueprint("documents", __name__)
 from .malware_scan import scan_bytes, file_magic_matches, ScanUnavailable
 # All API blueprints now receive one common authenticated PostgreSQL RLS scope.
 ALLOWED_MIMES = {"application/pdf", "image/jpeg", "image/png", "image/webp"}
-ALLOWED_CATEGORIES = {"LEASE", "ID", "RECEIPT", "INSPECTION", "PAYMENT_PROOF", "ROOM_PHOTO"}
+ALLOWED_CATEGORIES = {"LEASE", "ID", "RECEIPT", "INSPECTION", "PAYMENT_PROOF", "ROOM_PHOTO", "WORK_ORDER_QUOTE"}
 MAX_BYTES = 8 * 1024 * 1024
 STAFF = {"OWNER", "MANAGER", "ACCOUNTANT", "SUPER_ADMIN"}
 
@@ -37,7 +37,7 @@ def can_access(user, doc):
     if user.role == "TENANT":
         linked = db.session.query(Tenant.id).filter_by(user_id=user.id).scalar()
         return linked is not None and doc.tenant_id == linked
-    if user.role == "CARETAKER" and doc.category in ("ROOM_PHOTO", "INSPECTION"):
+    if user.role == "CARETAKER" and doc.category in ("ROOM_PHOTO", "INSPECTION", "WORK_ORDER_QUOTE"):
         return bool(doc.room_id and db.session.query(CaretakerAssignment.id).filter_by(
             caretaker_user_id=user.id, room_id=doc.room_id).first())
     return False
@@ -84,7 +84,7 @@ def presign_upload():
         if not room_id or not db.session.query(CaretakerAssignment.id).filter_by(
             caretaker_user_id=user.id, room_id=room_id).first():
             abort(403)
-        if category not in ("ROOM_PHOTO", "INSPECTION"):
+        if category not in ("ROOM_PHOTO", "INSPECTION", "WORK_ORDER_QUOTE"):
             abort(403)
     elif user.role not in STAFF:
         abort(403)
@@ -173,7 +173,7 @@ def list_documents():
     elif user.role == "CARETAKER":
         assigned = db.session.query(CaretakerAssignment.room_id).filter_by(caretaker_user_id=user.id)
         query = query.filter(Document.room_id.in_(assigned),
-                             Document.category.in_(["ROOM_PHOTO", "INSPECTION"]))
+                             Document.category.in_(["ROOM_PHOTO", "INSPECTION", "WORK_ORDER_QUOTE"]))
     elif user.role not in STAFF:
         abort(403)
     results = list_page(Document, query.order_by(Document.created_at.desc()))
