@@ -10,7 +10,7 @@ This is the one deployment path for the Kats client-review application.
 - Development branch: `perez`
 - `perez` pushes create previews. Merging to `main` triggers the live deployment automatically.
 - The root `vercel.json` serves React/Vite and Flask from one Vercel project and one hostname. Do not create a separate frontend-only project.
-- There are no GitHub Actions CI or deploy workflows. Vercel's Git integration handles deployment.
+- GitHub Actions runs frontend and backend quality checks on pull requests. Vercel's Git integration handles preview and production deployment; there is no separate deployment workflow.
 
 ## Domain
 
@@ -47,7 +47,9 @@ See [the incident record and audit](INCIDENT_2026-12-14_CORS_GLOBAL_ACCESS.md).
 ## Database
 
 The app uses the isolated Neon database `katsproperty` on the
-`mukono-demo` branch.
+`mukono-demo` branch (Neon branch ID `br-aged-art-bc5duvy4`). The database
+includes the query/index work from migration `0039_query_path_indexes`
+and must be provisioned through the current Alembic migration head.
 
 - Vercel `DATABASE_URL`: pooled connection as the restricted `kats_runtime` role, with `sslmode=verify-full`.
 - The direct owner/migration connection is never installed in the Vercel app.
@@ -75,7 +77,7 @@ values for secrets.
 | `AIRTEL_MONEY_ENABLED` | `false` |
 | `EFRIS_ENABLED` | `false` |
 | `VITE_KATS_PUBLIC_DEMO` | `true` only for the fictional demo |
-| `VITE_KATS_DEMO_PASSWORD` | Same public demo password already assigned to the synthetic users |
+| `VITE_KATS_PUBLIC_DEMO` | `true` only while the fictional public demo is enabled |
 
 Use `ops/vercel.env.sample` as a reference. Do not copy placeholders as
 secret values. Vercel supplies `VERCEL`, `VERCEL_ENV` and `VERCEL_URL`;
@@ -104,3 +106,23 @@ No workflow needs to be manually run. Push changes to `perez`, review the
 Vercel preview, then merge to `main`. Vercel automatically builds and deploys
 the updated application. Database migrations are only needed when the schema
 changes; ordinary code pushes do not run migrations or reseed data.
+
+
+## Preview environment safety
+
+This isolated review dataset is **fictional** and this configuration is **not a production release**. Never enter real tenant identities, lease documents, payment references or owner financial data in the review environment. The Neon branch is pinned to `br-aged-art-bc5duvy4`; provisioning refuses a different branch or project.
+
+Set the Vercel **Root Directory: repo root** so the root `vercel.json` can route both services. The application is split between the React/Vite frontend and Flask API without creating two independent public hosts.
+
+Vercel Hobby and Pro plans have different deployment, collaboration and scheduled-function capabilities. Confirm the active plan's current limits before relying on a recurring Vercel Cron or team-only protection feature. Keep Hostwares production hosting and all production databases, mail credentials and payment-provider accounts separate from this fictional preview.
+
+The current request path rate limiter uses Neon PostgreSQL through `katsdb://`; Redis is not configured in the review sample. The Celery tasks remain available for a separately operated worker/Beat deployment. The scheduled web-runtime path is configured separately in `vercel.json` and must be authenticated with `CRON_SECRET`.
+
+Run the protected preview verification from an operator shell:
+
+```powershell
+$env:KATS_PREVIEW_URL = "https://your-preview-host.vercel.app"
+python .\ops\verify_vercel_preview.py
+```
+
+The verifier checks HTML navigation, application version, health, readiness and security response headers. A preview protected by Vercel SSO must be tested from an authorized browser session; an anonymous redirect to the SSO screen is not a successful application smoke test.
