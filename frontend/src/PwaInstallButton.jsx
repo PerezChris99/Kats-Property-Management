@@ -42,10 +42,13 @@ function usePwaInstallState() {
   useEffect(() => {
     const standaloneMedia = window.matchMedia('(display-mode: standalone)');
     const minimalMedia = window.matchMedia('(display-mode: minimal-ui)');
-    const updateDisplayMode = () => {
-      const runningStandalone = isStandalone();
-      setInstalled(runningStandalone);
-      if (!runningStandalone) setJustInstalled(false);
+    const updateDisplayMode = () => setInstalled(isStandalone());
+    const onFocus = () => {
+      updateDisplayMode();
+      setJustInstalled(false);
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) onFocus();
     };
     const available = () => setInstallEvent(pendingInstallEvent);
     const complete = () => {
@@ -56,15 +59,15 @@ function usePwaInstallState() {
     };
     window.addEventListener('kats:pwa-install-available', available);
     window.addEventListener('kats:pwa-install-complete', complete);
-    window.addEventListener('focus', updateDisplayMode);
-    document.addEventListener('visibilitychange', updateDisplayMode);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     standaloneMedia.addEventListener?.('change', updateDisplayMode);
     minimalMedia.addEventListener?.('change', updateDisplayMode);
     return () => {
       window.removeEventListener('kats:pwa-install-available', available);
       window.removeEventListener('kats:pwa-install-complete', complete);
-      window.removeEventListener('focus', updateDisplayMode);
-      document.removeEventListener('visibilitychange', updateDisplayMode);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       standaloneMedia.removeEventListener?.('change', updateDisplayMode);
       minimalMedia.removeEventListener?.('change', updateDisplayMode);
     };
@@ -84,11 +87,10 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
   setInstallEvent(null);
   try {
     await installEvent.prompt();
-    const choice = await installEvent.userChoice;
+    await installEvent.userChoice;
     // Acceptance is not a durable installed-state query. appinstalled and
     // standalone display mode are handled independently.
     setHelpOpen(true);
-    if (choice?.outcome !== 'accepted') setHelpOpen(true);
   } catch {
     setHelpOpen(true);
   }
