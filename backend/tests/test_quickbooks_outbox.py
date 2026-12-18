@@ -70,25 +70,33 @@ def test_customer_display_names_are_unique_and_deterministic(app, monkeypatch):
         assert calls[0]["DisplayName"] == "Jane Tenant (12345678)"
 
 
-
 def test_quickbooks_outbox_rls_is_scoped_and_connection_rls_is_owned_by_workflow_migration():
     from pathlib import Path
+
     versions = Path(__file__).resolve().parents[1] / "migrations" / "versions"
     outbox_migration = (versions / "0043_quickbooks_sync.py").read_text()
     workflow_migration = (versions / "0047_client_workflow_rls.py").read_text()
+
     assert 'for table in ("quickbooks_object_maps", "quickbooks_sync_events")' in outbox_migration
     assert 'op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")' in outbox_migration
     assert 'op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")' in outbox_migration
     assert "('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')" in outbox_migration
-    # OAuth tokens/connections have one authoritative policy. Do not add
-    # permissive overlapping policies in both migrations.
+
+    # 0047 applies ENABLE/FORCE through one shared migration loop. Verify
+    # the concrete QuickBooks tables are in that loop rather than expecting
+    # Python f-strings to contain their runtime-expanded SQL text.
+    workflow_table_block = workflow_migration.split("for table in (", 1)[1].split("):", 1)[0]
     for table in (
-        "quickbooks_oauth_states", "quickbooks_connections",
+        "tenant_communications",
+        "tenant_communication_recipients",
+        "quickbooks_oauth_states",
+        "quickbooks_connections",
+        "quickbooks_object_maps",
+        "quickbooks_sync_events",
     ):
-        assert table in workflow_migration
-        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in workflow_migration
-        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in workflow_migration
+        assert f'"{table}"' in workflow_table_block
+
+    assert 'op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")' in workflow_migration
+    assert 'op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")' in workflow_migration
     assert "('OWNER','SUPER_ADMIN','SERVICE')" in workflow_migration
     assert "quickbooks_connections_write" in workflow_migration
-
-
