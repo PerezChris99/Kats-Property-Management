@@ -205,10 +205,18 @@ export function PwaInstallNotice() {
   };
 
   const anchorOnRight = position.x > window.innerWidth / 2;
-  const panelOpensDown = position.y < window.innerHeight / 2;
+  const panelWidth = Math.min(380, Math.max(0, window.innerWidth - 24));
+  const maxPanelLeft = Math.max(12, window.innerWidth - 12 - panelWidth);
+  const preferredPanelLeft = anchorOnRight ? position.x + 48 - panelWidth : position.x;
+  const panelLeft = Math.min(maxPanelLeft, Math.max(12, preferredPanelLeft));
+  const availableAbove = Math.max(0, position.y - 12);
+  const availableBelow = Math.max(0, window.innerHeight - position.y - 60);
+  const panelOpensDown = availableBelow >= availableAbove;
+  const panelSpace = panelOpensDown ? availableBelow : availableAbove;
   const panelPlacement = {
+    left: panelLeft - position.x,
     ...(panelOpensDown ? { top: 'calc(100% + 10px)' } : { bottom: 'calc(100% + 10px)' }),
-    ...(anchorOnRight ? { right: 0 } : { left: 0 }),
+    maxHeight: Math.max(120, Math.min(560, panelSpace - 10)),
   };
 
   const helpText = installed
