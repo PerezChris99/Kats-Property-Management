@@ -12,7 +12,7 @@ test('desktop install control remains available when the panel is collapsed or t
   assert.ok(component.includes('className="kats-pwa-install-widget"'));
   assert.ok(component.includes('className="kats-pwa-install-launcher"'));
   assert.ok(component.includes('aria-expanded={expanded}'));
-  assert.ok(component.includes('Already installed'));
+  assert.ok(component.includes('Running as app'));
   assert.ok(component.includes('Reinstall KATS'));
   assert.ok(component.includes('KATS is running as an installed desktop app'));
   assert.ok(component.includes('if (!isDesktopBrowser()) return null;'));
@@ -26,7 +26,7 @@ test('an old local installed flag cannot falsely mark an uninstalled PWA as inst
   const component = read('src/PwaInstallButton.jsx');
   assert.ok(component.includes('Do not persist an "installed" flag'));
   assert.ok(component.includes('const [installed, setInstalled] = useState(isStandalone)'));
-  assert.ok(component.includes('Wait for appinstalled/display-mode confirmation'));
+  assert.ok(component.includes('Acceptance is not a durable installed-state query.'));
   assert.ok(component.includes('const updateDisplayMode = () => setInstalled(isStandalone())'));
   assert.ok(component.includes('const onFocus = () => {'));
   assert.ok(component.includes("window.addEventListener('focus', onFocus)"));
