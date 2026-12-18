@@ -116,15 +116,17 @@ function DataCell({ column, value }) {
 }
 // Public demos use only synthetic records. Role-specific passwords are
 // intentionally public TEST credentials, never production account secrets.
-// Temporary client-review credentials. They are intentionally public and
-// work only with the synthetic Mukono demo accounts while the review flag is on.
-const PUBLIC_DEMO_PASSWORDS = Object.freeze({
-  landlord: 'katslandlord@2026xx',
-  tenant: 'katstenant@2026xx'
-});
-const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true';
+// Public review accounts are fictional .invalid identities. The single shared
+// password is injected at build time and must never be reused on real accounts.
+const PUBLIC_DEMO_PASSWORD = String(import.meta.env.VITE_KATS_DEMO_PASSWORD || '').trim();
+const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true' &&
+    PUBLIC_DEMO_PASSWORD.length >= 12;
 const PUBLIC_DEMO_ACCOUNTS = [
   { email: 'owner@demo.mukono.kats.invalid', name: 'Demo Landlord — Grace Namatovu', role: 'OWNER' },
+  { email: 'superadmin@demo.mukono.kats.invalid', name: 'Demo Super Admin — Peter Waiswa', role: 'SUPER_ADMIN' },
+  { email: 'manager@demo.mukono.kats.invalid', name: 'Demo Property Manager — Brian Ssemakula', role: 'MANAGER' },
+  { email: 'accountant@demo.mukono.kats.invalid', name: 'Demo Accountant — Esther Nakato', role: 'ACCOUNTANT' },
+  { email: 'caretaker@demo.mukono.kats.invalid', name: 'Demo Caretaker — Isaac Mugisha', role: 'CARETAKER' },
   // Only the ten enabled Mukono tenant login accounts are exposed here.
   ...Array.from({ length: 10 }, (_, i) => {
     const number = i + 1;
@@ -275,10 +277,9 @@ function Login({ onSuccess }) {
           <summary>Demo logins · {PUBLIC_DEMO_ACCOUNTS.length} synthetic accounts</summary>
         <span className="pm-public-demo-label">MUKONO DISTRICT DEMO · SYNTHETIC RECORDS</span>
         <h2>Choose a workspace</h2>
-        <p className="pm-demo-context">Choose a landlord or tenant identity. Its temporary test password fills automatically; sign-in still uses the normal secure login endpoint.</p>
+        <p className="pm-demo-context">Choose a staff or tenant identity. A temporary synthetic review password fills automatically; sign-in still uses the normal secure login endpoint.</p>
         <div className="pm-demo-shared-password">
-          <div><span>Landlord password</span><code>{PUBLIC_DEMO_PASSWORDS.landlord}</code></div>
-          <div><span>Tenant password</span><code>{PUBLIC_DEMO_PASSWORDS.tenant}</code></div>
+          <div><span>Review password</span><code>Filled automatically after account selection</code></div>
         </div>
         <label className="pm-demo-search-label" htmlFor="pm-public-demo-search">Find a demo account</label>
         <input id="pm-public-demo-search" className="pm-demo-search" type="search" value={demoSearch}
@@ -290,7 +291,7 @@ function Login({ onSuccess }) {
           ).map(account => <button key={account.email} type="button" className="pm-public-demo-choice"
             onClick={() => {
               setEmail(account.email);
-              setPassword(account.role === 'OWNER' ? PUBLIC_DEMO_PASSWORDS.landlord : PUBLIC_DEMO_PASSWORDS.tenant);
+              setPassword(import.meta.env.VITE_KATS_DEMO_PASSWORD);
               
               setError('');
             }}>

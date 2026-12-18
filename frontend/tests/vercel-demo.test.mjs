@@ -8,10 +8,11 @@ test('public synthetic credentials panel is explicit opt-in and beside sign in',
   const app=src('src/App.jsx');
   const css=src('src/site/redesign.css');
   assert.ok(app.includes("import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true'"));
-  assert.ok(app.includes("PUBLIC_DEMO_PASSWORDS = Object.freeze({"));
-  assert.ok(app.includes("landlord: 'katslandlord@2026xx'"));
-  assert.ok(app.includes("tenant: 'katstenant@2026xx'"));
-  assert.ok(app.includes("setPassword(account.role === 'OWNER' ? PUBLIC_DEMO_PASSWORDS.landlord : PUBLIC_DEMO_PASSWORDS.tenant)"));
+  assert.ok(app.includes("PUBLIC_DEMO_PASSWORD.length >= 12"));
+  assert.ok(app.includes("setPassword(import.meta.env.VITE_KATS_DEMO_PASSWORD)"));
+  assert.equal(app.includes("PUBLIC_DEMO_PASSWORDS"), false);
+  assert.equal(app.includes("katslandlord@2026xx"), false);
+  assert.equal(app.includes("katstenant@2026xx"), false);
   assert.ok(app.includes('aria-label="Demo Accounts — for testing only"'));
   assert.ok(app.includes('<aside className="pm-public-demo-pane"'));
   assert.ok(app.includes('PUBLIC_DEMO_ACCOUNTS.filter(account =>'));
@@ -73,8 +74,7 @@ test('client review config defaults to private staff invitations and synthetic d
   assert.ok(config.includes('PUBLIC_REGISTRATION_ENABLED=false'));
   assert.ok(config.includes('VITE_KATS_PUBLIC_DEMO=true'));
   assert.ok(config.includes('PUBLIC_APP_URL=https://katspropertymanagement.vercel.app'));
-  assert.ok(config.includes('# Landlord: katslandlord@2026xx'));
-  assert.ok(config.includes('# Tenants: katstenant@2026xx'));
+  assert.ok(config.includes('VITE_KATS_DEMO_PASSWORD=Mukono-Synthetic-Demo-2026!'));
   assert.ok(config.includes('DB_POOL_SIZE=1'));
   assert.ok(config.includes('RATELIMIT_STORAGE_URI=katsdb://'));
   assert.ok(config.includes('KATS_TASK_MODE=inline'));
