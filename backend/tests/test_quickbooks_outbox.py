@@ -76,9 +76,9 @@ def test_quickbooks_outbox_rls_is_scoped_and_connection_rls_is_owned_by_workflow
     versions = Path(__file__).resolve().parents[1] / "migrations" / "versions"
     outbox_migration = (versions / "0043_quickbooks_sync.py").read_text()
     workflow_migration = (versions / "0047_client_workflow_rls.py").read_text()
-    for table in ("quickbooks_object_maps", "quickbooks_sync_events"):
-        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in outbox_migration
-        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in outbox_migration
+    assert 'for table in ("quickbooks_object_maps", "quickbooks_sync_events")' in outbox_migration
+    assert 'op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")' in outbox_migration
+    assert 'op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")' in outbox_migration
     assert "('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')" in outbox_migration
     # OAuth tokens/connections have one authoritative policy. Do not add
     # permissive overlapping policies in both migrations.
