@@ -31,6 +31,7 @@ const PermissionMatrixPage = lazy(() => import('./AccountScreens').then(m => ({ 
 const RoomPlacementPage = lazy(() => import('./AccountScreens').then(m => ({ default: m.RoomPlacementPage })));
 const NotificationsPage = lazy(() => import('./Modules').then(m => ({ default: m.NotificationsPage })));
 const CommunicationsPage = lazy(() => import('./Modules').then(m => ({ default: m.CommunicationsPage })));
+const InvoicesPage = lazy(() => import('./Modules').then(m => ({ default: m.InvoicesPage })));
 const InspectionsPage = lazy(() => import('./Modules').then(m => ({ default: m.InspectionsPage })));
 const MobileMoneyPage = lazy(() => import('./Modules').then(m => ({ default: m.MobileMoneyPage })));
 const FiscalPage = lazy(() => import('./Modules').then(m => ({ default: m.FiscalPage })));
@@ -62,10 +63,10 @@ const RESOURCES = {
     rooms: { title: 'Rooms', path: 'rooms', columns: ['number', 'property_id', 'status', 'rent_ugx', 'deposit_ugx'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'property_id', label: 'Property', required: true }, { name: 'number', label: 'Room / unit number', required: true }, { name: 'rent_ugx', label: 'Monthly rent (UGX)', type: 'number', required: true }, { name: 'deposit_ugx', label: 'Security deposit reference (UGX)', type: 'number' }] },
     tenants: { title: 'Tenants', path: 'tenants', columns: ['full_name', 'phone', 'email', 'account_active'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
-        fields: [{ name: 'full_name', label: 'Full name', required: true }, { name: 'phone', label: 'Phone', required: true }, { name: 'email', label: 'Email', type: 'email' }, { name: 'user_id', label: 'Linked tenant account' }] },
+        fields: [{ name: 'full_name', label: 'Full name', required: true }, { name: 'phone', label: 'Phone', required: true }, { name: 'email', label: 'Email', type: 'email' }, ] },
     leases: { title: 'Tenancy Agreements', path: 'leases', columns: ['room_id', 'tenant_id', 'start_date', 'end_date', 'rent_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'room_id', label: 'Room ID', required: true }, { name: 'tenant_id', label: 'Tenant ID', required: true }, { name: 'start_date', label: 'Start date', type: 'date', required: true }, { name: 'end_date', label: 'End date', type: 'date', required: true }, { name: 'rent_ugx', label: 'Rent (UGX)', type: 'number', required: true }, { name: 'deposit_ugx', label: 'Deposit (UGX)', type: 'number' }] },
-    invoices: { title: 'Rent invoices', path: 'invoices', columns: ['invoice_number', 'due_date', 'total_ugx', 'paid_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'],
+    invoices: { title: 'Bills & invoices', path: 'invoices', columns: ['invoice_number', 'due_date', 'total_ugx', 'paid_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'],
         fields: [{ name: 'lease_id', label: 'Lease ID', required: true }, { name: 'period_start', label: 'Period starts', type: 'date', required: true }, { name: 'period_end', label: 'Period ends', type: 'date', required: true }, { name: 'due_date', label: 'Payment due', type: 'date', required: true }, { name: 'total_ugx', label: 'Amount (UGX)', type: 'number', required: true }] },
     payments: { title: 'Payments', path: 'payments', columns: ['invoice_id', 'method', 'amount_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'],
         fields: [{ name: 'invoice_id', label: 'Invoice ID', required: true }, { name: 'method', label: 'Method', required: true, options: ['CASH', 'BANK_TRANSFER'] }, { name: 'amount_ugx', label: 'Amount (UGX)', type: 'number', required: true }, { name: 'reference', label: 'Bank transaction reference' }, { name: 'idempotency_key', label: 'Unique command reference', required: true }] },
@@ -570,7 +571,7 @@ function Dashboard({ user }) {
     return <section className="page kats-overview kats-dashboard-flow">
       <header className="kats-overview-head kats-dash-hero">
         <div>
-          <span className="eyebrow">PORTFOLIO / YOUR DAILY BRIEF</span>
+          <span className="eyebrow">PROPERTIES / DAILY OPERATIONS</span>
           <h1>Welcome back, {user.full_name.split(' ')[0]}.</h1>
           <p>Clear decisions first. Every figure is recorded; unverified payments are excluded from collected rent.</p>
         </div>
@@ -583,7 +584,7 @@ function Dashboard({ user }) {
         <button type="button" className="outline-button small"
           onClick={() => setRevision(v => v + 1)}>Retry</button>
       </p>}
-      {!summary && !error ? <p role="status" className="data-loading">Loading your portfolio overview…</p>
+      {!summary && !error ? <p role="status" className="data-loading">Loading your properties overview…</p>
         : summary && <>
           <div className="kats-overview-spotlight">
             <div className="kats-overview-primary kats-spotlight-feature">
@@ -610,7 +611,7 @@ function Dashboard({ user }) {
             </div>
           </div>
           <details className="kats-workflow-disclosure kats-summary-disclosure">
-            <summary>Portfolio health <span>Occupancy, occupied and vacant units</span></summary>
+            <summary>Property overview <span>Occupancy, occupied and vacant units</span></summary>
             <div className="stat-grid">
               <div className="stat"><small>Occupied rooms</small>
                 <strong>{occupied.toLocaleString('en-UG')}</strong></div>
@@ -840,6 +841,7 @@ function Portal({ user, logout, systemReady }) {
                 page === 'preventive-maintenance' && nav.includes(page) ? <PreventiveMaintenancePage role={user.role}/> :
                 page === 'notifications' && nav.includes(page) ? <NotificationsPage /> :
                 page === 'communications' && nav.includes(page) ? <CommunicationsPage user={user}/> :
+                page === 'invoices' && nav.includes(page) ? <InvoicesPage user={user}/> :
                 page === 'inspections' && nav.includes(page) ? <InspectionsPage user={user}/> :
                     page === 'mobile-money' && nav.includes(page) ? <MobileMoneyPage /> : page === 'efris' && nav.includes(page) ? <FiscalPage /> :
                         page === 'documents' && nav.includes(page) ? <DocumentsPage /> : page === 'legal' && nav.includes(page) ? <LegalAdminPage /> :

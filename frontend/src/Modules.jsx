@@ -754,3 +754,224 @@ export function CommunicationsPage({ user }) {
             </article>)}</div>}
     </section>;
 }
+
+export function InvoicesPage({ user }) {
+    const isTenant = user.role === 'TENANT';
+    const [rows, setRows] = useState([]);
+    const [leases, setLeases] = useState([]);
+    const [tenants, setTenants] = useState([]);
+    const [rooms, setRooms] = useState([]);
+    const [expanded, setExpanded] = useState({});
+    const [linesByInvoice, setLinesByInvoice] = useState({});
+    const [form, setForm] = useState({
+        lease_id: '',
+        period_start: new Date().toISOString().slice(0, 7) + '-01',
+        period_end: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)
+            .toISOString().slice(0, 10),
+        due_date: new Date().toISOString().slice(0, 7) + '-05',
+    });
+    const [lines, setLines] = useState([{
+        charge_type: 'RENT', description: 'Monthly rent', quantity: '1',
+        unit_price_ugx: '',
+    }]);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    const load = useCallback(async () => {
+        try {
+            const result = await api('invoices');
+            setRows(result.items || []);
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void load();
+        if (!isTenant) {
+            Promise.all([
+                getRows('leases?status=ACTIVE'),
+                getRows('tenants'),
+                getRows('rooms'),
+            ]).then(([leaseRows, tenantRows, roomRows]) => {
+                setLeases(leaseRows);
+                setTenants(tenantRows);
+                setRooms(roomRows);
+                if (leaseRows.length) setForm(current => ({
+                    ...current, lease_id: current.lease_id || txt(leaseRows[0].id),
+                }));
+            }).catch(e => setError(err(e)));
+        }
+    }, [load, isTenant]);
+
+    const tenantNames = Object.fromEntries(tenants.map(item => [txt(item.id), txt(item.full_name)]));
+    const roomNumbers = Object.fromEntries(rooms.map(item => [txt(item.id), txt(item.number)]));
+    const money = value => 'UGX ' + Number(value || 0).toLocaleString('en-UG');
+
+    function updateLine(index, field, value) {
+        setLines(current => current.map((line, i) => i === index
+            ? { ...line, [field]: value } : line));
+    }
+    function addLine() {
+        if (lines.length < 30) setLines(current => [...current, {
+            charge_type: 'WATER', description: '', quantity: '1', unit_price_ugx: '',
+        }]);
+    }
+    function removeLine(index) {
+        setLines(current => current.length > 1 ? current.filter((_, i) => i !== index) : current);
+    }
+    async function submit(event) {
+        event.preventDefault();
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const payloadLines = lines.map(line => ({
+                charge_type: line.charge_type,
+                description: line.description.trim(),
+                quantity: Number(line.quantity),
+                unit_price_ugx: Number(line.unit_price_ugx),
+            }));
+            if (payloadLines.some(line => !line.description || !Number.isSafeInteger(line.quantity)
+                || line.quantity < 1 || !Number.isSafeInteger(line.unit_price_ugx)
+                || line.unit_price_ugx < 0)) {
+                throw new Error('Enter a description, positive whole quantity, and non-negative whole UGX amount for every charge.');
+            }
+            const result = await api('invoices', {
+                method: 'POST',
+                body: JSON.stringify({ ...form, lines: payloadLines }),
+            });
+            setNotice('Invoice ' + result.invoice.invoice_number + ' was issued. Review the invoice ledger and email configuration for tenant notification.');
+            setLines([{ charge_type: 'RENT', description: 'Monthly rent', quantity: '1', unit_price_ugx: '' }]);
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+    async function toggleLines(invoiceId) {
+        const next = !expanded[invoiceId];
+        setExpanded(current => ({ ...current, [invoiceId]: next }));
+        if (next && !linesByInvoice[invoiceId]) {
+            try {
+                const result = await api('invoices/' + encodeURIComponent(invoiceId) + '/lines');
+                setLinesByInvoice(current => ({ ...current, [invoiceId]: result.items || [] }));
+            } catch (e) {
+                setError(err(e));
+            }
+        }
+    }
+    const chargeOptions = [
+        ['RENT', 'Rent'], ['WATER', 'Water'], ['ELECTRICITY', 'Electricity'],
+        ['GARBAGE', 'Garbage'], ['INTERNET', 'Internet'],
+        ['SECURITY_DEPOSIT', 'Security deposit'], ['MAINTENANCE', 'Maintenance'],
+        ['PARKING', 'Parking'], ['CLEANING', 'Cleaning'],
+        ['DAMAGE', 'Damage'], ['LATE_FEE', 'Late fee'], ['MISCELLANEOUS', 'Other approved charge'],
+    ];
+
+    return <section className="page">
+        <span className="eyebrow">TENANCY BILLING</span>
+        <h1>{isTenant ? 'My bills & outstanding charges' : 'Bills & invoices'}</h1>
+        <p>{isTenant
+            ? 'Every issued charge, due date, verified payment, and remaining balance for your tenancy is shown here.'
+            : 'Issue one invoice with clear line items for rent, water, electricity, garbage, internet, deposits, maintenance, and other approved charges.'}</p>
+        <Notice error={error}/>
+        {notice && <p role="status" className="module-card">{notice}</p>}
+        {!isTenant && <form className="resource-form" onSubmit={submit}>
+            <h2>Issue a tenant invoice</h2>
+            <div className="fields">
+                <label>Tenancy agreement
+                    <select required value={form.lease_id} onChange={e => setForm({ ...form, lease_id: e.target.value })}>
+                        <option value="">Select active tenancy</option>
+                        {leases.map(lease => <option key={txt(lease.id)} value={txt(lease.id)}>
+                            {tenantNames[txt(lease.tenant_id)] || txt(lease.tenant_id)} ·
+                            {roomNumbers[txt(lease.room_id)] ? ' Unit ' + roomNumbers[txt(lease.room_id)] : ''}
+                            {' · ' + txt(lease.id).slice(0, 8)}
+                        </option>)}
+                    </select>
+                </label>
+                <label>Billing period start
+                    <input type="date" required value={form.period_start}
+                        onChange={e => setForm({ ...form, period_start: e.target.value })}/>
+                </label>
+                <label>Billing period end
+                    <input type="date" required value={form.period_end}
+                        onChange={e => setForm({ ...form, period_end: e.target.value })}/>
+                </label>
+                <label>Due date
+                    <input type="date" required value={form.due_date}
+                        onChange={e => setForm({ ...form, due_date: e.target.value })}/>
+                </label>
+            </div>
+            <h3>Invoice charges</h3>
+            {lines.map((line, index) => <div className="fields module-card" key={index}>
+                <label>Charge type
+                    <select value={line.charge_type}
+                        onChange={e => updateLine(index, 'charge_type', e.target.value)}>
+                        {chargeOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                </label>
+                <label>Description
+                    <input required maxLength={300} value={line.description}
+                        onChange={e => updateLine(index, 'description', e.target.value)}/>
+                </label>
+                <label>Quantity
+                    <input type="number" min="1" max="100000" step="1" required
+                        value={line.quantity} onChange={e => updateLine(index, 'quantity', e.target.value)}/>
+                </label>
+                <label>Unit amount (UGX)
+                    <input type="number" min="0" step="1" required
+                        value={line.unit_price_ugx} onChange={e => updateLine(index, 'unit_price_ugx', e.target.value)}/>
+                </label>
+                <button type="button" className="outline-button" disabled={lines.length === 1}
+                    onClick={() => removeLine(index)}>Remove charge</button>
+            </div>)}
+            <div className="actions">
+                <button type="button" className="outline-button" disabled={lines.length >= 30}
+                    onClick={addLine}>Add another charge</button>
+                <button type="submit" className="button" disabled={busy || !form.lease_id}>
+                    {busy ? 'Issuing…' : 'Issue invoice'}
+                </button>
+            </div>
+            <p className="note">Invoice number is generated by KATS. Rent overlap, invoice totals, and payment/ledger posting are validated by the server. Sending an invoice email depends on the scheduled email worker and SMTP configuration.</p>
+        </form>}
+        <div className="page-head">
+            <h2>{isTenant ? 'My issued bills' : 'Invoice register'}</h2>
+            <button type="button" className="outline-button" onClick={() => void load()}>Refresh</button>
+        </div>
+        {loading ? <p role="status">Loading invoices…</p>
+            : !rows.length ? <Empty>{isTenant ? 'You have no issued bills.' : 'No invoices have been issued yet.'}</Empty>
+            : <div className="module-list">{rows.map(invoice => {
+                const outstanding = Number(invoice.total_ugx || 0)
+                    - Number(invoice.paid_ugx || 0) - Number(invoice.credit_ugx || 0);
+                return <article className="module-card" key={txt(invoice.id)}>
+                    <div className="page-head">
+                        <div><h3>{txt(invoice.invoice_number)}</h3>
+                            <p>{isTenant ? 'Your account' : txt(invoice.tenant_name)} · Due {txt(invoice.due_date)}</p></div>
+                        <strong>{money(invoice.total_ugx)}</strong>
+                    </div>
+                    <p>Paid: {money(invoice.paid_ugx)} · Credited: {money(invoice.credit_ugx)}
+                        {' · Outstanding: ' + money(outstanding)}</p>
+                    <p>Status: {txt(invoice.status)}</p>
+                    <button className="outline-button" type="button"
+                        onClick={() => void toggleLines(txt(invoice.id))}>
+                        {expanded[invoice.id] ? 'Hide charges' : 'View charges'}
+                    </button>
+                    {expanded[invoice.id] && <div className="module-list">
+                        {(linesByInvoice[invoice.id] || []).map(line => <div className="module-card" key={txt(line.id)}>
+                            <strong>{txt(line.description)}</strong>
+                            <p>{txt(line.charge_type)} · {line.quantity} × {money(line.unit_price_ugx)}
+                                {' = ' + money(line.amount_ugx)}</p>
+                        </div>)}
+                    </div>}
+                    {isTenant && <Link className="button" to="/payments">Make or review payment</Link>}
+                </article>;
+            })}</div>}
+    </section>;
+}
