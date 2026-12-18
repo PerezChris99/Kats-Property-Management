@@ -10,7 +10,7 @@ test('desktop install control remains available when the panel is collapsed or t
   assert.ok(app.includes("import { PwaInstallNotice } from './PwaInstallButton';"));
   assert.ok(app.includes('<PwaInstallNotice/>'));
   assert.ok(component.includes('className="kats-pwa-install-widget"'));
-  assert.ok(component.includes('className="kats-pwa-install-launcher"'));
+  assert.ok(component.includes('kats-pwa-install-launcher${dragging ?'));
   assert.ok(component.includes('aria-expanded={expanded}'));
   assert.ok(component.includes('Running as app'));
   assert.ok(component.includes('Reinstall KATS'));
