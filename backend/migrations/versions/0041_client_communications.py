@@ -9,13 +9,16 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("properties", sa.Column(
-        "property_type", sa.String(20), nullable=False, server_default="RESIDENTIAL"
-    ))
-    op.create_check_constraint(
-        "ck_property_type", "properties",
-        "property_type IN ('RESIDENTIAL','COMMERCIAL')"
-    )
+    with op.batch_alter_table("properties", naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        }) as batch:
+        batch.add_column(sa.Column(
+            "property_type", sa.String(20), nullable=False, server_default="RESIDENTIAL"
+        ))
+        batch.create_check_constraint(
+            "ck_property_type",
+            "property_type IN ('RESIDENTIAL','COMMERCIAL')",
+        )
     op.create_table(
         "tenant_communications",
         sa.Column("id", sa.String(36), primary_key=True),
@@ -133,5 +136,8 @@ def downgrade():
     op.drop_table("tenant_communication_recipients")
     op.drop_index("ix_communications_created", table_name="tenant_communications")
     op.drop_table("tenant_communications")
-    op.drop_constraint("ck_property_type", "properties", type_="check")
-    op.drop_column("properties", "property_type")
+    with op.batch_alter_table("properties", naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        }) as batch:
+        batch.drop_constraint("ck_property_type", type_="check")
+        batch.drop_column("property_type")

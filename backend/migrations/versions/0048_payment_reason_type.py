@@ -9,17 +9,23 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("payments", sa.Column(
-        "charge_type", sa.String(40), nullable=False, server_default="UNALLOCATED"
-    ))
-    op.create_check_constraint(
-        "ck_payment_charge_type",
-        "payments",
-        "charge_type IN ('UNALLOCATED','RENT','WATER','ELECTRICITY','GARBAGE','INTERNET',"
-        "'SECURITY_DEPOSIT','MAINTENANCE','PARKING','CLEANING','DAMAGE','LATE_FEE','MISCELLANEOUS')",
-    )
+    with op.batch_alter_table("payments", naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        }) as batch:
+        batch.add_column(sa.Column(
+            "charge_type", sa.String(40), nullable=False,
+            server_default="UNALLOCATED",
+        ))
+        batch.create_check_constraint(
+            "ck_payment_charge_type",
+            "charge_type IN ('UNALLOCATED','RENT','WATER','ELECTRICITY','GARBAGE','INTERNET',"
+            "'SECURITY_DEPOSIT','MAINTENANCE','PARKING','CLEANING','DAMAGE','LATE_FEE','MISCELLANEOUS')",
+        )
 
 
 def downgrade():
-    op.drop_constraint("ck_payment_charge_type", "payments", type_="check")
-    op.drop_column("payments", "charge_type")
+    with op.batch_alter_table("payments", naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        }) as batch:
+        batch.drop_constraint("ck_payment_charge_type", type_="check")
+        batch.drop_column("charge_type")

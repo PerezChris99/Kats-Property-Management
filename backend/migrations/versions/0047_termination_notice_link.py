@@ -9,10 +9,14 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("leases", sa.Column(
-        "termination_communication_id", sa.String(36),
-        sa.ForeignKey("tenant_communications.id", ondelete="SET NULL"),
-    ))
+    with op.batch_alter_table("leases", naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        }) as batch:
+        batch.add_column(sa.Column("termination_communication_id", sa.String(36)))
+        batch.create_foreign_key(
+            "fk_leases_termination_communication", "tenant_communications",
+            ["termination_communication_id"], ["id"], ondelete="SET NULL",
+        )
     op.create_index(
         "ix_leases_termination_communication",
         "leases",
@@ -22,4 +26,8 @@ def upgrade():
 
 def downgrade():
     op.drop_index("ix_leases_termination_communication", table_name="leases")
-    op.drop_column("leases", "termination_communication_id")
+    with op.batch_alter_table("leases", naming_convention={
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        }) as batch:
+        batch.drop_constraint("fk_leases_termination_communication", type_="foreignkey")
+        batch.drop_column("termination_communication_id")
