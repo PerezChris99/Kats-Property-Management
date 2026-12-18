@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Monitor, X } from 'lucide-react';
+import { Check, Download, Monitor, X } from 'lucide-react';
 
 // Capture beforeinstallprompt as soon as the app module loads. The browser
 // controls eligibility and only permits prompting from a user gesture.
@@ -14,6 +14,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('appinstalled', () => {
     pendingInstallEvent = null;
     try { window.localStorage.setItem(INSTALL_FLAG, '1'); } catch { /* Browser storage may be disabled. */ }
+    window.dispatchEvent(new Event('kats:pwa-install-complete'));
   });
 }
 
@@ -48,19 +49,21 @@ function usePwaInstallState() {
       setInstalled(true);
     };
     window.addEventListener('kats:pwa-install-available', available);
+    window.addEventListener('kats:pwa-install-complete', complete);
     window.addEventListener('appinstalled', complete);
     media.addEventListener?.('change', updateDisplayMode);
     return () => {
       window.removeEventListener('kats:pwa-install-available', available);
+      window.removeEventListener('kats:pwa-install-complete', complete);
       window.removeEventListener('appinstalled', complete);
       media.removeEventListener?.('change', updateDisplayMode);
     };
   }, []);
 
-  return { installEvent, setInstallEvent, installed };
+  return { installEvent, setInstallEvent, installed, setInstalled };
 }
 
-async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
+async function requestInstall(installEvent, setInstallEvent, setInstalled, setHelpOpen) {
   if (!installEvent) {
     setHelpOpen(true);
     return;
@@ -72,6 +75,8 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
     const choice = await installEvent.userChoice;
     if (choice?.outcome === 'accepted') {
       try { window.localStorage.setItem(INSTALL_FLAG, '1'); } catch { /* Browser storage may be disabled. */ }
+      setInstalled(true);
+      setHelpOpen(false);
     } else {
       setHelpOpen(true);
     }
@@ -81,37 +86,53 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
 }
 
 /**
- * A small in-app desktop install notice. It reappears on every fresh visit
- * until the browser reports the app is installed. Closing it only dismisses
- * the current visit; no persistent preference or privileged browser API is used.
+ * Desktop install control. The compact launcher is intentionally persistent:
+ * collapsing the panel or completing installation never removes the control.
  */
 export function PwaInstallNotice() {
-  const { installEvent, setInstallEvent, installed } = usePwaInstallState();
-  const [visible, setVisible] = useState(() => isDesktopBrowser() && !isStandalone());
+  const { installEvent, setInstallEvent, installed, setInstalled } = usePwaInstallState();
+  const [expanded, setExpanded] = useState(() => !isStandalone());
   const [helpOpen, setHelpOpen] = useState(false);
 
-  useEffect(() => {
-    if (installed) setVisible(false);
-  }, [installed]);
+  if (!isDesktopBrowser()) return null;
 
-  if (!visible || installed || !isDesktopBrowser()) return null;
-
-  return <aside className="kats-pwa-install-notice" aria-label="Install KATS desktop app" role="region" aria-live="polite">
-    <div className="kats-pwa-install-heading">
-      <span className="kats-pwa-install-icon"><Monitor size={18} aria-hidden="true"/></span>
-      <div><strong>Install KATS on your desktop</strong><small>Open your property workspace in its own app window.</small></div>
-      <button type="button" className="kats-pwa-install-close" onClick={() => setVisible(false)} aria-label="Dismiss install notice"><X size={17}/></button>
-    </div>
-    <div className="kats-pwa-install-actions">
-      <button type="button" className="kats-pwa-install-action" onClick={() => requestInstall(installEvent, setInstallEvent, setHelpOpen)}>
-        <Download size={16} aria-hidden="true"/> Install app
-      </button>
-      <span>Shown again next visit until installed</span>
-    </div>
-    {helpOpen && <div className="kats-pwa-install-help">
-      {installEvent
-        ? 'Your browser did not complete the installation. Use its Install app option to try again.'
-        : 'In Chrome or Edge, select the install icon at the right of the address bar, or open the browser menu and choose Install page as app. On macOS Safari, choose File → Add to Dock. Firefox desktop does not currently offer the same native PWA installation flow.'}
-    </div>}
-  </aside>;
+  return <div className="kats-pwa-install-widget">
+    {expanded && <aside className="kats-pwa-install-notice" aria-label="KATS desktop app installation" role="region" aria-live="polite">
+      <div className="kats-pwa-install-heading">
+        <span className="kats-pwa-install-icon">
+          {installed ? <Check size={18} aria-hidden="true"/> : <Monitor size={18} aria-hidden="true"/>}
+        </span>
+        <div>
+          <strong>{installed ? 'KATS is installed on this desktop' : 'Install KATS on your desktop'}</strong>
+          <small>{installed ? 'Your desktop app is ready to use.' : 'Open your property workspace in its own app window.'}</small>
+        </div>
+        <button type="button" className="kats-pwa-install-close" onClick={() => setExpanded(false)} aria-label="Collapse install panel"><X size={17}/></button>
+      </div>
+      <div className="kats-pwa-install-actions">
+        {installed
+          ? <button type="button" className="kats-pwa-install-action is-installed" onClick={() => setHelpOpen(value => !value)}>
+              <Check size={16} aria-hidden="true"/> Already installed on desktop
+            </button>
+          : <button type="button" className="kats-pwa-install-action" onClick={() => requestInstall(installEvent, setInstallEvent, setInstalled, setHelpOpen)}>
+              <Download size={16} aria-hidden="true"/> Install app
+            </button>}
+        <span>{installed ? 'Click to see how to open it' : 'You can collapse this panel; the install icon stays available.'}</span>
+      </div>
+      {helpOpen && <div className="kats-pwa-install-help">
+        {installed
+          ? 'KATS is already installed. Open it from your desktop Start menu, Applications list, taskbar, or the browser’s installed-apps menu.'
+          : 'In Chrome or Edge, select the install icon at the right of the address bar, or open the browser menu and choose Install page as app. On macOS Safari, choose File → Add to Dock. Firefox desktop does not currently offer the same native PWA installation flow.'}
+      </div>}
+    </aside>}
+    <button
+      type="button"
+      className="kats-pwa-install-launcher"
+      aria-expanded={expanded}
+      aria-label={expanded ? 'Collapse KATS install panel' : installed ? 'Show installed KATS desktop app status' : 'Show KATS desktop installation options'}
+      onClick={() => setExpanded(value => !value)}
+    >
+      {installed ? <Check size={17} aria-hidden="true"/> : <Monitor size={17} aria-hidden="true"/>}
+      <span>{installed ? 'KATS installed' : 'Install KATS'}</span>
+    </button>
+  </div>;
 }
