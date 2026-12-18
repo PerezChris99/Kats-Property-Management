@@ -61,7 +61,7 @@ const RESOURCES = {
         fields: [{ name: 'building_id', label: 'Building', required: true }, { name: 'level', label: 'Floor level (0 is ground, negative for basements)', type: 'number', required: true }, { name: 'label', label: 'Floor label', required: true }] },
     rooms: { title: 'Rooms', path: 'rooms', columns: ['number', 'property_id', 'status', 'rent_ugx', 'deposit_ugx'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'property_id', label: 'Property', required: true }, { name: 'number', label: 'Room / unit number', required: true }, { name: 'rent_ugx', label: 'Monthly rent (UGX)', type: 'number', required: true }, { name: 'deposit_ugx', label: 'Security deposit reference (UGX)', type: 'number' }] },
-    tenants: { title: 'Tenants', path: 'tenants', columns: ['full_name', 'phone', 'email'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
+    tenants: { title: 'Tenants', path: 'tenants', columns: ['full_name', 'phone', 'email', 'account_active'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'full_name', label: 'Full name', required: true }, { name: 'phone', label: 'Phone', required: true }, { name: 'email', label: 'Email', type: 'email' }, { name: 'user_id', label: 'Linked tenant account' }] },
     leases: { title: 'Tenancy Agreements', path: 'leases', columns: ['room_id', 'tenant_id', 'start_date', 'end_date', 'rent_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'room_id', label: 'Room ID', required: true }, { name: 'tenant_id', label: 'Tenant ID', required: true }, { name: 'start_date', label: 'Start date', type: 'date', required: true }, { name: 'end_date', label: 'End date', type: 'date', required: true }, { name: 'rent_ugx', label: 'Rent (UGX)', type: 'number', required: true }, { name: 'deposit_ugx', label: 'Deposit (UGX)', type: 'number' }] },
@@ -309,6 +309,7 @@ function ResourcePage({ resource, user }) {
     const [serverFilter, setServerFilter] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [actionNotice, setActionNotice] = useState('');
     const [editing, setEditing] = useState(false);
     const [values, setValues] = useState({});
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -469,6 +470,27 @@ function ResourcePage({ resource, user }) {
             setBusy(false);
         }
     }
+
+    async function createTenantAccount(id) {
+        if (!window.confirm('Create a tenant login from the name and email on this tenant record and send an activation link?'))
+            return;
+        setBusy(true);
+        setError('');
+        setActionNotice('');
+        try {
+            const result = await api('tenants/' + encodeURIComponent(id) + '/account', {
+                method: 'POST', body: JSON.stringify({})
+            });
+            setActionNotice(result.message || 'Tenant account invitation recorded.');
+            await load();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not create tenant account');
+        }
+        finally {
+            setBusy(false);
+        }
+    }
     async function approve(id) {
         setBusy(true);
         setError('');
@@ -485,6 +507,7 @@ function ResourcePage({ resource, user }) {
     }
     return <section className="page"><div className="page-head"><div><span className="eyebrow">OPERATIONS</span><h1>{resource.title}</h1></div>{canWrite && <button className="button" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Add ' + resource.title.toLowerCase()}</button>}</div>
     {error && <div role="alert" className="error">{error} <button type="button" className="outline-button" onClick={() => { void load(); }}>Retry</button></div>}
+    {actionNotice && <p role="status" className="note">{actionNotice}</p>}
     {resource.path === 'payments' && <RentAdvances user={user}/>}
     {editing && canWrite && <form className="resource-form" onSubmit={submit}><h2>New record</h2><div className="fields">{resource.fields.filter(field => field.name !== 'idempotency_key').map(field => <label key={field.name}>{field.label}{field.options ? <select value={values[field.name] || ''} onChange={e => setValues({ ...values, [field.name]: e.target.value })} required={field.required}><option value="">Select</option>{field.options.map(option => <option key={option}>{option}</option>)}</select> : references[field.name]?.length ? <select value={values[field.name] || ''} onChange={e => setValues({ ...values, [field.name]: e.target.value })} required={field.required}><option value="">Select a record</option>{references[field.name].map(row => <option key={String(row.id)} value={String(row.id)}>{String(row.name || row.number || row.full_name || row.invoice_number || row.email || row.title || row.id)}</option>)}</select> : <input required={field.required} type={field.type || 'text'} min={field.type === 'number' ? (field.name === 'level' ? '-10' : '0') : undefined} value={values[field.name] || ''} onChange={e => setValues({ ...values, [field.name]: e.target.value })}/>}</label>)}</div><button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save record'}</button></form>}
     <div className="record-toolbar">
@@ -498,7 +521,11 @@ function ResourcePage({ resource, user }) {
     {resource.path === 'invoices' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) && <td>{item.status === 'ISSUED' && Number(item.paid_ugx) === 0 ? <button className="outline-button" disabled={busy} onClick={() => financeAction('invoices/' + String(item.id) + '/void')}>Void</button> : '—'}</td>}
     {resource.path === 'caretaker/rooms' && <td><button className="outline-button" disabled={busy} onClick={() => caretakerRoomStatus(String(item.id), 'MAINTENANCE')}>Needs repair</button> <button className="outline-button" disabled={busy} onClick={() => caretakerRoomStatus(String(item.id), 'CLEANING')}>Cleaning</button></td>}
     {resource.path === 'caretaker/assignments' && <td><button className="outline-button" disabled={busy} onClick={() => unassign(String(item.id))}>Unassign</button></td>}
-    {resource.path === 'admin/users' && <td><button className="outline-button" disabled={busy} onClick={() => toggleAccess(String(item.id), Boolean(item.is_active))}>{item.is_active ? 'Disable' : 'Enable'}</button></td>}</tr>)}</tbody></table></div>}
+    {resource.path === 'admin/users' && <td><button className="outline-button" disabled={busy} onClick={() => toggleAccess(String(item.id), Boolean(item.is_active))}>{item.is_active ? 'Disable' : 'Enable'}</button></td>}
+    {resource.path === 'tenants' && <td>{item.user_id
+        ? <span>{item.account_active ? 'Account active' : 'Account inactive'}</span>
+        : <button className="outline-button" disabled={busy || !item.email}
+            onClick={() => createTenantAccount(String(item.id))}>Create login & invite</button>}</td>}</tr>)}</tbody></table></div>}
     {!loading && rows.length > 0 && <div className="pagination-controls" aria-label="Record pages">
       <div className="page-size"><label>Rows per page
         <select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>
@@ -768,7 +795,9 @@ function Portal({ user, logout, systemReady }) {
     const page = location.pathname.slice(1);
     const canOperate = roles.includes(user.role);
     const nav = canOperate
-        ? ['dashboard', 'properties', 'rooms', 'tenants', 'leases', 'renewals', 'communications',
+        ? ['dashboard', 'properties', 'rooms', 'tenants', 'leases', 'renewals',
+           ...(user.role === 'OWNER' || user.role === 'MANAGER' || user.role === 'SUPER_ADMIN'
+             ? ['communications'] : []),
            'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging',
            'preventive-maintenance', 'disputes', 'expenses', 'expense-approvals',
            'reports', 'trends', 'arrears',

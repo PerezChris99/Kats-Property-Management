@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone, timedelta
 import unicodedata
 import hashlib
+import secrets
 import re
 from functools import wraps
 from types import SimpleNamespace
@@ -496,9 +497,68 @@ def change_room_status(user, room_id):
 @api.get("/tenants")
 @roles(*STAFF)
 def tenants(user):
-    query = bounded_search(db.session.query(Tenant), Tenant.full_name, Tenant.phone, Tenant.email)
+    query = db.session.query(Tenant, User.is_active).outerjoin(User, User.id == Tenant.user_id)
+    query = bounded_search(query, Tenant.full_name, Tenant.phone, Tenant.email)
     results = list_page(Tenant, query.order_by(Tenant.full_name, Tenant.id))
-    return jsonify(items=[serialize(t, "id", "full_name", "phone", "email") for t in results.items], total=results.total)
+    items = []
+    for tenant, account_active in results.items:
+        items.append({
+            **serialize(tenant, "id", "full_name", "phone", "email"),
+            "user_id": tenant.user_id,
+            "account_active": account_active,
+        })
+    return jsonify(items=items, total=results.total)
+
+
+@api.post("/tenants/<tenant_id>/account")
+@roles("OWNER", "MANAGER", "SUPER_ADMIN")
+@limiter.limit("20 per hour")
+def create_tenant_account(user, tenant_id):
+    """Create an inactive tenant login from the verified tenant record and invite securely."""
+    from .mail import mail_configured, MailNotConfigured
+    from .account_recovery import create_token, send_link, utcnow
+    tenant = db.session.query(Tenant).filter_by(id=tenant_id).with_for_update().first()
+    if not tenant:
+        abort(404)
+    if tenant.user_id:
+        account = db.session.get(User, tenant.user_id)
+        return jsonify(
+            user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+            reused=True,
+            message="This tenant already has a linked account."
+        ), 200
+    email = (tenant.email or "").strip().lower()
+    if not email or "@" not in email:
+        return fail("Add a valid tenant email address before creating an account", 409)
+    if not mail_configured():
+        return fail("Transactional email is not configured; no account was created", 503)
+    existing = db.session.query(User).filter_by(email=email).first()
+    if existing:
+        return fail("This email already belongs to an account. Verify ownership and link it through the account review process.", 409)
+    account = User(
+        full_name=tenant.full_name,
+        email=email,
+        role="TENANT",
+        password_hash=hasher.hash(secrets.token_urlsafe(48)),
+        is_active=False,
+    )
+    db.session.add(account)
+    db.session.flush()
+    tenant.user_id = account.id
+    secret, token = create_token(account.id, "INVITE", user.id)
+    audit(user, "tenant.account_invited", "tenant", tenant.id,
+          account_id=account.id, email=email)
+    db.session.commit()
+    try:
+        send_link(account, "INVITE", secret)
+    except MailNotConfigured:
+        token.consumed_at = utcnow()
+        db.session.commit()
+        return fail("The account was created but remains inactive because email delivery failed. Resend its invitation after fixing SMTP.", 503)
+    return jsonify(
+        user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+        message="Tenant account created. An activation link was sent to the email on the tenant record."
+    ), 201
 
 @api.post("/tenants")
 @roles(*OPERATIONS)
