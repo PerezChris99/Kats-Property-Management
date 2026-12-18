@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from .extensions import db
 from .models import Invoice, Lease, Tenant, User
 from .extra_models import Notification
+from .mail import mail_configured, send_transactional_email, MailNotConfigured
 
 KAMPALA = ZoneInfo("Africa/Kampala")
 REMINDER_AGE_DAYS = {-7, 0, 1, 7, 14, 30}
@@ -118,6 +119,12 @@ def rent_reminder_run(today=None):
             " for invoice "+invoice.invoice_number+". Check your account for details.",
             key)
         created += int(fresh)
+        _, email_fresh = add_notification(
+            user.id, "RENT_REMINDER", "Rent " + label,
+            "A balance of UGX " + format(remaining, ",") + " is " + label +
+            " for invoice " + invoice.invoice_number + ". Check your account for details.",
+            key + ":email", channel="EMAIL")
+        created += int(email_fresh)
     try:
         db.session.commit()
     except IntegrityError:
@@ -144,5 +151,41 @@ def expiring_lease_run(today=None):
             f"Your current lease expires in {left} day(s). Contact your manager to discuss renewal.",
             f"lease:{lease.id}:{today.isoformat()}")
         count += int(added)
+        _, email_added = add_notification(
+            user.id, "LEASE_EXPIRY", "Tenancy agreement expiring",
+            f"Your current tenancy agreement expires in {left} day(s). Contact your manager to discuss renewal.",
+            f"lease:{lease.id}:{today.isoformat()}:email", channel="EMAIL")
+        count += int(email_added)
     db.session.commit()
     return {"created":count}
+
+
+
+def dispatch_notification_emails(maximum=100):
+    """Send queued reminder emails through TLS SMTP; provider acceptance is not a read receipt."""
+    if not mail_configured():
+        return {"processed": 0, "waiting_for_mail_config": True}
+    if type(maximum) is not int or not 1 <= maximum <= 500:
+        raise ValueError("Invalid notification email batch limit")
+    rows = (db.session.query(Notification, User)
+            .join(User, User.id == Notification.user_id)
+            .filter(Notification.channel == "EMAIL", Notification.status == "PENDING")
+            .order_by(Notification.created_at, Notification.id)
+            .limit(maximum).all())
+    processed = sent = failed = 0
+    for notification, user in rows:
+        processed += 1
+        notification.attempt_count += 1
+        try:
+            send_transactional_email(user.email, notification.title, notification.body)
+            notification.status = "DELIVERED"
+            notification.delivered_at = datetime.now(KAMPALA)
+            notification.last_error_code = None
+            sent += 1
+        except MailNotConfigured:
+            notification.status = "FAILED" if notification.attempt_count >= 5 else "PENDING"
+            notification.last_error_code = "SMTP_DELIVERY_FAILED"
+            failed += 1
+    db.session.commit()
+    return {"processed": processed, "sent": sent, "failed": failed,
+            "waiting_for_mail_config": False}

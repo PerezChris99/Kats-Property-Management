@@ -38,6 +38,10 @@ celery_app.conf.update(
             "task": "app.tasks.generate_rent_reminders",
             "schedule": crontab(minute=0, hour=9),
         },
+        "dispatch-notice-and-reminder-emails": {
+            "task": "app.tasks.dispatch_notice_and_reminder_emails",
+            "schedule": crontab(minute="*/5"),
+        },
         "lease-expiry-daily": {
             "task": "app.tasks.generate_lease_expiries",
             "schedule": crontab(minute=10, hour=9),
@@ -148,3 +152,16 @@ def generate_preventive_maintenance():
     from app.preventive_maintenance import generate_due_maintenance
     with create_app().app_context():
         return generate_due_maintenance()
+
+@celery_app.task(name="app.tasks.dispatch_notice_and_reminder_emails",
+                 autoretry_for=(Exception,), retry_backoff=True,
+                 retry_kwargs={"max_retries": 3})
+def dispatch_notice_and_reminder_emails():
+    from app import create_app
+    from app.notifications import dispatch_notification_emails
+    from app.communications import dispatch_communication_emails
+    with create_app().app_context():
+        return {
+            "reminder_emails": dispatch_notification_emails(),
+            "tenant_communications": dispatch_communication_emails(),
+        }
