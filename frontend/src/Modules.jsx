@@ -1274,3 +1274,108 @@ export function QuickBooksPage({ user }) {
         <p className="note">A queued event is not a QuickBooks posting. Only a provider response with an external transaction ID changes an event to Synced. Reconcile company currency and account mappings before the first production sync.</p>
     </section>;
 }
+
+export function ProfilePage({ user }) {
+    const [documentId, setDocumentId] = useState('');
+    const [photoUrl, setPhotoUrl] = useState('');
+    const [file, setFile] = useState(null);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    const load = useCallback(async () => {
+        try {
+            const result = await api('me/profile-photo');
+            const id = result.document?.id || '';
+            setDocumentId(id);
+            if (id) {
+                const link = await api('documents/' + encodeURIComponent(id) + '/download');
+                setPhotoUrl(link.url || '');
+            } else {
+                setPhotoUrl('');
+            }
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => { void load(); }, [load]);
+
+    async function upload(event) {
+        event.preventDefault();
+        if (!file) return;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+            || file.size < 1 || file.size > 2 * 1024 * 1024) {
+            setError('Choose a JPG, PNG or WebP image no larger than 2 MB.');
+            return;
+        }
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const signed = await api('documents/presign', {
+                method: 'POST',
+                body: JSON.stringify({
+                    filename: file.name, mime_type: file.type,
+                    size_bytes: file.size, category: 'PROFILE_PHOTO',
+                }),
+            });
+            const data = new FormData();
+            Object.entries(signed.upload.fields).forEach(([key, value]) => data.append(key, value));
+            data.append('file', file);
+            const response = await fetch(signed.upload.url, {
+                method: 'POST', body: data, credentials: 'omit',
+            });
+            if (!response.ok) throw new Error('Private storage rejected the profile image.');
+            const completed = await api('documents/' + encodeURIComponent(signed.document.id) + '/complete', {
+                method: 'POST',
+            });
+            if (completed.document?.status !== 'UPLOADED') {
+                throw new Error('The profile image did not pass the security scan.');
+            }
+            await api('me/profile-photo', {
+                method: 'POST', body: JSON.stringify({ document_id: signed.document.id }),
+            });
+            setFile(null);
+            setNotice('Profile photo updated. The previous private file remains in the audit record.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="page">
+        <span className="eyebrow">ACCOUNT SETTINGS</span>
+        <h1>My profile</h1>
+        <p>Manage your account image. Profile photos are stored privately, scanned, and visible only to the account owner.</p>
+        <Notice error={error}/>
+        {notice && <p role="status" className="module-card">{notice}</p>}
+        <article className="module-card">
+            <div className="page-head">
+                {photoUrl
+                    ? <img src={photoUrl} alt="Your profile" width="112" height="112"
+                        style={{ borderRadius: '50%', objectFit: 'cover' }}/>
+                    : <span className="identity-avatar" aria-hidden="true">{user.full_name.trim().charAt(0).toUpperCase()}</span>}
+                <div><h2>{txt(user.full_name)}</h2><p>{txt(user.email)} · {txt(user.role)}</p></div>
+            </div>
+            {loading && <p role="status">Loading profile…</p>}
+            {documentId && <p className="note">A private profile image is set on this account.</p>}
+        </article>
+        <form className="resource-form" onSubmit={upload}>
+            <h2>{documentId ? 'Change profile photo' : 'Add profile photo'}</h2>
+            <label>Choose image (JPG, PNG or WebP, maximum 2 MB)
+                <input type="file" accept="image/jpeg,image/png,image/webp"
+                    onChange={event => setFile(event.target.files?.[0] || null)} required/>
+            </label>
+            <button type="submit" className="button" disabled={busy || !file}>
+                {busy ? 'Uploading and scanning…' : 'Save profile photo'}
+            </button>
+        </form>
+    </section>;
+}

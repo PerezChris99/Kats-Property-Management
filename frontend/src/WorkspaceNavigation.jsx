@@ -7,14 +7,14 @@ export const COMPACT_GROUPS = [
     { title: 'Tenancy', label: 'Tenancy & notices', icon: Users, pages: ['leases','renewals','communications','disputes'] },
     { title: 'Payments', label: 'Payments & accounts', icon: Wallet, pages: ['invoices','proration','payments','mobile-money','receipts','statements','efris','quickbooks','expenses','expense-approvals','finance-health','journal-control','general-ledger','bank-reconciliation','arrears'] },
     { title: 'Operations', label: 'Property operations', icon: Wrench, pages: ['maintenance','maintenance-aging','preventive-maintenance','work-orders','utilities','assignments'] },
-    { title: 'Management', label: 'Management & records', icon: ShieldCheck, pages: ['reports','trends','documents','notifications','inquiries','users','invitations','permissions','legal','audit','settings','privacy-requests','security'] }
+    { title: 'Management', label: 'Management & records', icon: ShieldCheck, pages: ['reports','trends','documents','notifications','profile','inquiries','users','invitations','permissions','legal','audit','settings','privacy-requests','security'] }
 ];
 export const TENANT_GROUPS = [
     { title: 'Overview', label: 'Overview', icon: LayoutDashboard, pages: ['dashboard'] },
     { title: 'Bills', label: 'Bills & payments', icon: Wallet, pages: ['invoices','payments','mobile-money','receipts'] },
     { title: 'Property', label: 'Property care', icon: Wrench, pages: ['maintenance','disputes','utilities'] },
     { title: 'Notices', label: 'Notices & records', icon: FileText, pages: ['communications','documents','notifications'] },
-    { title: 'Account', label: 'My account', icon: ShieldCheck, pages: ['privacy-requests','security'] }
+    { title: 'Account', label: 'My account', icon: ShieldCheck, pages: ['profile','privacy-requests','security'] }
 ];
 export function compactGroups(pages, role) {
     const groups = role === 'TENANT' ? TENANT_GROUPS : COMPACT_GROUPS;
@@ -93,6 +93,7 @@ export const PAGE_META = {
     audit: { label: 'Audit log', icon: FileClock },
     settings: { label: 'Settings', icon: Settings2 },
     'privacy-requests': { label: 'Privacy requests', icon: FileClock },
+    profile: { label: 'My profile', icon: Users },
     security: { label: 'Security', icon: ShieldCheck }
 };
 export function labelFor(key) {
