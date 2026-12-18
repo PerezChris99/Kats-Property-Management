@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from flask import current_app
 from sqlalchemy import or_
 from .extensions import db
-from .models import Invoice, InvoiceLine, AuditLog
+from .models import Invoice, InvoiceLine, Payment, AuditLog
 from .extra_models import FiscalSubmission
 from .billing import system_actor
 
@@ -45,6 +45,60 @@ def gateway():
         raise FiscalAdapterUnavailable("Approved URA adapter is not installed")
     return _adapter_factory()
 
+def enqueue_efris_invoice(invoice, actor_id=None):
+    """Queue automatic fiscalization for an issued invoice; not URA acceptance."""
+    key = "efris-invoice-" + invoice.id
+    existing = db.session.query(FiscalSubmission).filter_by(idempotency_key=key).first()
+    if existing:
+        return existing, False
+    item = FiscalSubmission(
+        invoice_id=invoice.id,
+        document_type="INVOICE",
+        idempotency_key=key,
+        state="PENDING_FISCALIZATION",
+        payload={
+            "invoice_number": invoice.invoice_number,
+            "net_amount_ugx": invoice.total_ugx - invoice.credit_ugx,
+            "paid_ugx": invoice.paid_ugx,
+        },
+    )
+    db.session.add(item)
+    db.session.flush()
+    return item, True
+
+
+
+def enqueue_efris_payment(payment, invoice=None, actor_id=None):
+    """Queue a fiscal payment receipt only after KATS independently verifies settlement."""
+    if payment.status != "RECONCILED" or payment.settled_at is None:
+        return None, False
+    invoice = invoice or db.session.get(Invoice, payment.invoice_id)
+    if not invoice or invoice.status == "VOID" or invoice.id != payment.invoice_id:
+        return None, False
+    key = "efris-payment-receipt-" + payment.id
+    existing = db.session.query(FiscalSubmission).filter_by(idempotency_key=key).first()
+    if existing:
+        return existing, False
+    item = FiscalSubmission(
+        invoice_id=invoice.id,
+        payment_id=payment.id,
+        document_type="PAYMENT_RECEIPT",
+        idempotency_key=key,
+        state="PENDING_FISCALIZATION",
+        payload={
+            "invoice_number": invoice.invoice_number,
+            "payment_id": payment.id,
+            "payment_amount_ugx": payment.amount_ugx,
+            "payment_method": payment.method,
+            "payment_reason": payment.charge_type,
+            "settled_at": payment.settled_at.isoformat(),
+        },
+    )
+    db.session.add(item)
+    db.session.flush()
+    return item, True
+
+
 def run_fiscal_batch(adapter=None, maximum=20, now=None):
     now=now or datetime.now(timezone.utc)
     if adapter is None:
@@ -62,25 +116,55 @@ def run_fiscal_batch(adapter=None, maximum=20, now=None):
     processed=0
     accepted=0
     for item in records:
-        invoice=db.session.get(Invoice,item.invoice_id)
-        if not invoice or invoice.status=="VOID":
-            item.state="REJECTED"
-            item.last_error_code="INVOICE_VOID"
+        invoice = db.session.get(Invoice, item.invoice_id)
+        if not invoice or invoice.status == "VOID":
+            item.state = "REJECTED"
+            item.last_error_code = "INVOICE_VOID"
             db.session.commit()
             continue
-        lines=db.session.query(InvoiceLine).filter_by(invoice_id=invoice.id).all()
-        if not lines:
-            item.state="FAILED"
-            item.last_error_code="INVOICE_LINES_MISSING"
-            db.session.commit()
-            continue
+
         try:
-            # The adapter must implement actual URA signing/encryption, taxpayer
-            # identity, certificate management and authenticated response checks.
-            response=adapter.submit_invoice(invoice=invoice,lines=lines,
-                                             idempotency_key=item.idempotency_key)
+            # Both document types require a taxpayer-specific adapter. A
+            # missing payment-receipt method remains retryable, never accepted.
+            if item.document_type == "INVOICE":
+                lines = db.session.query(InvoiceLine).filter_by(invoice_id=invoice.id).all()
+                if not lines:
+                    item.state = "FAILED"
+                    item.last_error_code = "INVOICE_LINES_MISSING"
+                    db.session.commit()
+                    continue
+                response = adapter.submit_invoice(
+                    invoice=invoice, lines=lines,
+                    idempotency_key=item.idempotency_key,
+                )
+            elif item.document_type == "PAYMENT_RECEIPT":
+                payment = db.session.get(Payment, item.payment_id) if item.payment_id else None
+                if (not payment or payment.invoice_id != invoice.id
+                        or payment.status != "RECONCILED" or payment.settled_at is None):
+                    item.state = "REJECTED"
+                    item.last_error_code = "PAYMENT_NOT_RECONCILED"
+                    item.next_attempt_at = None
+                    db.session.commit()
+                    continue
+                submit_receipt = getattr(adapter, "submit_payment_receipt", None)
+                if not callable(submit_receipt):
+                    response = FiscalReply(
+                        status="RETRYING",
+                        error_code="PAYMENT_RECEIPT_ADAPTER_UNAVAILABLE",
+                    )
+                else:
+                    response = submit_receipt(
+                        payment=payment,
+                        invoice=invoice,
+                        idempotency_key=item.idempotency_key,
+                    )
+            else:
+                item.state = "FAILED"
+                item.last_error_code = "UNSUPPORTED_FISCAL_DOCUMENT_TYPE"
+                db.session.commit()
+                continue
         except Exception:
-            response=FiscalReply(status="RETRYING",error_code="PROVIDER_UNAVAILABLE")
+            response = FiscalReply(status="RETRYING", error_code="PROVIDER_UNAVAILABLE")
         item.attempt_count+=1
         processed+=1
         if not isinstance(response,FiscalReply):
@@ -106,6 +190,8 @@ def run_fiscal_batch(adapter=None, maximum=20, now=None):
                     action="efris.accepted",target_type="efris_submission",
                     target_id=item.id,details={
                         "invoice_id":invoice.id,
+                        "payment_id":item.payment_id,
+                        "document_type":item.document_type,
                         "fiscal_number":item.fiscal_document_number,
                         "provider_response_id":response.provider_response_id}))
                 accepted+=1

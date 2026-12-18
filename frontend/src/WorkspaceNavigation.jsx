@@ -2,20 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, Bell, BookOpen, Building2, CalendarRange, ChartColumnIncreasing, ChevronRight, ClipboardCheck, CreditCard, Gauge, FileCheck2, FileClock, FileText, FolderLock, House, KeyRound, LayoutDashboard, LogOut, Mail, Menu, ReceiptText, Settings2, ShieldCheck, Smartphone, Users, Wallet, Wrench, X } from 'lucide-react';
 export const COMPACT_GROUPS = [
-    { title: 'Dashboard', label: 'Dashboard', icon: LayoutDashboard, pages: ['dashboard'] },
-    { title: 'Portfolio', label: 'Portfolio', icon: Building2, pages: ['properties','buildings','floors','rooms','room-placement','portfolio-editor'] },
-    { title: 'Tenancies', label: 'Tenancies', icon: Users, pages: ['tenants','leases','renewals','inspections','deposits','disputes'] },
-    { title: 'Finance', label: 'Finance', icon: Wallet, pages: ['invoices','proration','payments','mobile-money','receipts','statements','efris','expenses','expense-approvals','finance-health','journal-control','general-ledger','bank-reconciliation','arrears'] },
-    { title: 'Operations', label: 'Operations', icon: Wrench, pages: ['maintenance','maintenance-aging','assets','preventive-maintenance','work-orders','utilities','assignments'] },
-    { title: 'Insights', label: 'Reports & files', icon: ChartColumnIncreasing, pages: ['reports','trends','documents','notifications','inquiries'] },
-    { title: 'Administration', label: 'Administration', icon: ShieldCheck, pages: ['users','invitations','permissions','legal','audit','settings','privacy-requests','security'] }
+    { title: 'Overview', label: 'Overview', icon: LayoutDashboard, pages: ['dashboard'] },
+    { title: 'Properties', label: 'Properties', icon: Building2, pages: ['properties','buildings','rooms','tenants'] },
+    { title: 'Tenancy', label: 'Tenancy & notices', icon: Users, pages: ['leases','renewals','communications','disputes'] },
+    { title: 'Payments', label: 'Payments & accounts', icon: Wallet, pages: ['invoices','proration','payments','mobile-money','receipts','statements','efris','quickbooks','expenses','expense-approvals','finance-health','journal-control','general-ledger','bank-reconciliation','arrears'] },
+    { title: 'Operations', label: 'Property operations', icon: Wrench, pages: ['maintenance','maintenance-aging','preventive-maintenance','work-orders','utilities','assignments'] },
+    { title: 'Management', label: 'Management & records', icon: ShieldCheck, pages: ['reports','trends','documents','notifications','profile','inquiries','users','invitations','permissions','legal','audit','settings','privacy-requests','security'] }
 ];
 export const TENANT_GROUPS = [
-    { title: 'Dashboard', label: 'Dashboard', icon: LayoutDashboard, pages: ['dashboard'] },
-    { title: 'Rent', label: 'Rent & payments', icon: Wallet, pages: ['invoices','payments','mobile-money','receipts','statements','deposits'] },
-    { title: 'Home', label: 'Property care', icon: Wrench, pages: ['maintenance','disputes','inspections','utilities'] },
-    { title: 'Records', label: 'Records & updates', icon: FileText, pages: ['documents','notifications'] },
-    { title: 'Account', label: 'My account', icon: ShieldCheck, pages: ['privacy-requests','security'] }
+    { title: 'Overview', label: 'Overview', icon: LayoutDashboard, pages: ['dashboard'] },
+    { title: 'Bills', label: 'Bills & payments', icon: Wallet, pages: ['invoices','payments','mobile-money','receipts'] },
+    { title: 'Property', label: 'Property care', icon: Wrench, pages: ['maintenance','disputes','utilities'] },
+    { title: 'Notices', label: 'Notices & records', icon: FileText, pages: ['communications','documents','notifications'] },
+    { title: 'Account', label: 'My account', icon: ShieldCheck, pages: ['profile','privacy-requests','security'] }
 ];
 export function compactGroups(pages, role) {
     const groups = role === 'TENANT' ? TENANT_GROUPS : COMPACT_GROUPS;
@@ -51,15 +50,16 @@ export const PAGE_META = {
     trends: { label: 'Financial trends', icon: ChartColumnIncreasing },
     reports: { label: 'Reports', icon: Activity },
     properties: { label: 'Properties', icon: House },
+    communications: { label: 'Notices & messages', icon: Mail },
     buildings: { label: 'Buildings', icon: Building2 },
     floors: { label: 'Floors', icon: Building2 },
     rooms: { label: 'Rooms', icon: KeyRound },
     'room-placement': { label: 'Room placement', icon: ClipboardCheck },
-    'portfolio-editor': { label: 'Edit portfolio', icon: Settings2 },
+    'portfolio-editor': { label: 'Property settings', icon: Settings2 },
     tenants: { label: 'Tenants', icon: Users },
-    leases: { label: 'Leases', icon: FileText },
+    leases: { label: 'Tenancy Agreements', icon: FileText },
     renewals: { label: 'Renewals', icon: CalendarRange },
-    inspections: { label: 'Inspections', icon: ClipboardCheck },
+    inspections: { label: 'Legacy inspections', icon: ClipboardCheck },
     deposits: { label: 'Deposits', icon: Wallet },
     disputes: { label: 'Rental disputes', icon: ClipboardCheck },
     documents: { label: 'Documents', icon: FolderLock },
@@ -70,6 +70,7 @@ export const PAGE_META = {
     receipts: { label: 'Receipts', icon: ReceiptText },
     statements: { label: 'Statements', icon: FileText },
     efris: { label: 'EFRIS', icon: FileCheck2 },
+    quickbooks: { label: 'QuickBooks sync', icon: ReceiptText },
     'finance-health': { label: 'Reconciliation', icon: ClipboardCheck },
     arrears: { label: 'Overdue rent', icon: FileClock },
     'journal-control': { label: 'Receipt journal', icon: FileText },
@@ -92,6 +93,7 @@ export const PAGE_META = {
     audit: { label: 'Audit log', icon: FileClock },
     settings: { label: 'Settings', icon: Settings2 },
     'privacy-requests': { label: 'Privacy requests', icon: FileClock },
+    profile: { label: 'My profile', icon: Users },
     security: { label: 'Security', icon: ShieldCheck }
 };
 export function labelFor(key) {

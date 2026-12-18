@@ -11,6 +11,7 @@ from .models import Invoice, Tenant, Payment
 from .extra_models import ProviderAttempt
 from .providers import provider, ProviderError
 from .settlement import verify_and_post, SettlementError
+from .payment_reasons import validate_payment_reason, default_payment_reason
 
 mobile_api = Blueprint("mobile_payments", __name__)
 PROVIDERS = {"MTN_MOMO","AIRTEL_MONEY"}
@@ -48,17 +49,26 @@ def initiate_mobile_payment():
     if not re.fullmatch(r"256[37]\d{8}", phone):
         return fail("Enter a valid Ugandan mobile-money number (256...)")
     invoice = visible_invoice(user, db.session.get(Invoice, required_string(obj, "invoice_id")))
+    charge_value = obj.get("charge_type")
+    charge_type = str(charge_value).upper() if charge_value else default_payment_reason(invoice.id)
+    if charge_type is None:
+        return fail("Choose the charge type being paid on this mixed invoice")
+    reason_error = validate_payment_reason(invoice.id, charge_type)
+    if reason_error:
+        return fail(reason_error)
     existing = db.session.query(Payment).filter_by(idempotency_key=key).first()
     if existing:
         if (existing.created_by != user.id or existing.invoice_id != invoice.id or
-                existing.amount_ugx != amount or existing.method != name):
+                existing.amount_ugx != amount or existing.method != name
+                or existing.charge_type != charge_type):
             return fail("Idempotency key reused with different transaction details", 409)
-        return jsonify(payment=serialize(existing,"id","status","amount_ugx"),reused=True), 200
+        return jsonify(payment=serialize(existing,"id","status","amount_ugx","charge_type"),reused=True), 200
     if invoice.status in ("PAID","CREDITED","VOID") or amount > invoice.total_ugx - invoice.credit_ugx - invoice.paid_ugx:
         return fail("Invoice does not have enough outstanding balance", 409)
     reference = str(uuid.uuid4())
     payment = Payment(invoice_id=invoice.id, amount_ugx=amount, method=name,
-                      status="INITIATED", idempotency_key=key, created_by=user.id)
+                      charge_type=charge_type, status="INITIATED",
+                      idempotency_key=key, created_by=user.id)
     db.session.add(payment)
     db.session.flush()
     attempt = ProviderAttempt(payment_id=payment.id, provider=name, reference=reference,
@@ -82,7 +92,7 @@ def initiate_mobile_payment():
         error = "Provider response unconfirmed. Check status before attempting another payment."
     payment.status = "PENDING_PROVIDER"
     db.session.commit()
-    return jsonify(payment=serialize(payment,"id","status","amount_ugx","method"),
+    return jsonify(payment=serialize(payment,"id","status","amount_ugx","method","charge_type"),
                    provider_reference=reference,
                    notice=error or "Payment prompt sent. No funds recorded until verified."),202
 
@@ -97,7 +107,7 @@ def mobile_payment_status(payment_id):
     attempt = db.session.query(ProviderAttempt).filter_by(payment_id=payment.id).first()
     if attempt is None:
         abort(404)
-    return jsonify(payment=serialize(payment,"id","invoice_id","amount_ugx","status","method"),
+    return jsonify(payment=serialize(payment,"id","invoice_id","amount_ugx","status","method","charge_type"),
                    provider=serialize(attempt,"provider","reference","status","last_verified_at",
                                       "verification_attempts"))
 

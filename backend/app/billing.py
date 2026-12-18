@@ -10,6 +10,8 @@ from sqlalchemy.exc import IntegrityError
 
 from .extensions import db
 from .models import User, Lease, LeaseAmendment, Invoice, InvoiceLine, LedgerEntry, AuditLog, new_id
+from .utility_models import TenancyUtilityCharge
+from sqlalchemy import or_
 
 SYSTEM_ACTOR_ID = "00000000-0000-4000-8000-000000000001"
 
@@ -59,6 +61,8 @@ def generate_monthly_rent(target_month: date, actor: User | None = None):
         rates = {}
         duplicate_ids = set()
         overlapping_ids = set()
+        recurring_by_lease = {}
+        partial_utility_ids = set()
         if eligible_ids:
             amendments = (db.session.query(LeaseAmendment)
                 .filter(LeaseAmendment.lease_id.in_(eligible_ids),
@@ -84,6 +88,23 @@ def generate_monthly_rent(target_month: date, actor: User | None = None):
                         Invoice.period_end >= first,
                         InvoiceLine.charge_type == "RENT").all()
             }
+            recurring_rows = (db.session.query(TenancyUtilityCharge)
+                .filter(
+                    TenancyUtilityCharge.lease_id.in_(eligible_ids),
+                    TenancyUtilityCharge.is_active.is_(True),
+                    TenancyUtilityCharge.effective_from <= last,
+                    or_(TenancyUtilityCharge.effective_to.is_(None),
+                        TenancyUtilityCharge.effective_to >= first),
+                )
+                .order_by(TenancyUtilityCharge.lease_id,
+                          TenancyUtilityCharge.charge_type,
+                          TenancyUtilityCharge.effective_from).all())
+            for charge in recurring_rows:
+                recurring_by_lease.setdefault(charge.lease_id, []).append(charge)
+                if charge.effective_from > first or (
+                    charge.effective_to is not None and charge.effective_to < last
+                ):
+                    partial_utility_ids.add(charge.lease_id)
         for lease in leases:
             # If the lease has no exposure in this month, skip entirely.
             if lease.end_date < first or lease.start_date > last:
@@ -96,6 +117,13 @@ def generate_monthly_rent(target_month: date, actor: User | None = None):
                 needs_review += 1
                 continue
             monthly_rent = rates.get(lease.id, lease.rent_ugx)
+            recurring = [
+                charge for charge in recurring_by_lease.get(lease.id, [])
+                if charge.effective_from <= first
+                and (charge.effective_to is None or charge.effective_to >= last)
+            ]
+            if lease.id in partial_utility_ids:
+                needs_review += 1
             if lease.id in duplicate_ids:
                 existing += 1
                 continue
@@ -104,20 +132,33 @@ def generate_monthly_rent(target_month: date, actor: User | None = None):
                 needs_review += 1
                 continue
             due = date(first.year, first.month, lease.due_day)
+            recurring_total = sum(charge.amount_ugx for charge in recurring)
             invoice = Invoice(
                 invoice_number="KATS-" + new_id()[:12].upper(),
                 lease_id=lease.id, tenant_id=lease.tenant_id,
                 period_start=first, period_end=last, due_date=due,
-                total_ugx=monthly_rent, paid_ugx=0, status="ISSUED"
+                total_ugx=monthly_rent + recurring_total, paid_ugx=0, status="ISSUED"
             )
             db.session.add(invoice)
             db.session.flush()
             db.session.add(InvoiceLine(invoice_id=invoice.id, description="Monthly rent",
                                        charge_type="RENT", quantity=1,
-                                       unit_price_ugx=invoice.total_ugx, amount_ugx=invoice.total_ugx))
+                                       unit_price_ugx=monthly_rent, amount_ugx=monthly_rent))
+            posting_lines = [("RENT", monthly_rent)]
+            for charge in recurring:
+                db.session.add(InvoiceLine(
+                    invoice_id=invoice.id, description=charge.description,
+                    charge_type=charge.charge_type, quantity=1,
+                    unit_price_ugx=charge.amount_ugx, amount_ugx=charge.amount_ugx,
+                ))
+                posting_lines.append((charge.charge_type, charge.amount_ugx))
             db.session.add(LedgerEntry(invoice_id=invoice.id, event="INVOICE_ISSUED", amount_ugx=invoice.total_ugx))
             from .finance.ledger import post_invoice
-            post_invoice(invoice, [("RENT", invoice.total_ugx)], actor_id=actor.id)
+            post_invoice(invoice, posting_lines, actor_id=actor.id)
+            from .quickbooks import enqueue_invoice
+            enqueue_invoice(invoice)
+            from .efris_gateway import enqueue_efris_invoice
+            enqueue_efris_invoice(invoice, actor_id=actor.id)
             db.session.add(AuditLog(
                 actor_id=actor.id, action="billing.monthly_invoice_issued",
                 target_type="invoice", target_id=invoice.id,

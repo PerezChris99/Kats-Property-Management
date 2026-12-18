@@ -7,7 +7,7 @@ import { NotificationCenter } from './NotificationCenter';
 import { AppUpdateNotice, CheckAppUpdatesButton } from './AppUpdateNotice';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 const LandlordAnalytics = lazy(() => import('./charts/WorkspaceAnalytics').then(m => ({default:m.LandlordAnalytics})));
-const TenantAnalytics = lazy(() => import('./charts/WorkspaceAnalytics').then(m => ({default:m.TenantAnalytics})));
+
 const MaintenanceAgingPage = lazy(() => import('./MaintenanceAgingPage'));
 const AssetsPage = lazy(() => import('./AssetsPage'));
 const WorkspaceSearchPage = lazy(() => import('./WorkspaceSearchPage'));
@@ -30,6 +30,10 @@ const InvitationsPage = lazy(() => import('./AccountScreens').then(m => ({ defau
 const PermissionMatrixPage = lazy(() => import('./AccountScreens').then(m => ({ default: m.PermissionMatrixPage })));
 const RoomPlacementPage = lazy(() => import('./AccountScreens').then(m => ({ default: m.RoomPlacementPage })));
 const NotificationsPage = lazy(() => import('./Modules').then(m => ({ default: m.NotificationsPage })));
+const CommunicationsPage = lazy(() => import('./Modules').then(m => ({ default: m.CommunicationsPage })));
+const InvoicesPage = lazy(() => import('./Modules').then(m => ({ default: m.InvoicesPage })));
+const QuickBooksPage = lazy(() => import('./Modules').then(m => ({ default: m.QuickBooksPage })));
+const ProfilePage = lazy(() => import('./Modules').then(m => ({ default: m.ProfilePage })));
 const InspectionsPage = lazy(() => import('./Modules').then(m => ({ default: m.InspectionsPage })));
 const MobileMoneyPage = lazy(() => import('./Modules').then(m => ({ default: m.MobileMoneyPage })));
 const FiscalPage = lazy(() => import('./Modules').then(m => ({ default: m.FiscalPage })));
@@ -52,22 +56,22 @@ import { PublicShell, LandingPage, RequestAccessPage, LegalPage, ImageAttributio
 import { PHOTOS } from './site/media';
 import { NotFoundPage } from './RouteFailure';
 const RESOURCES = {
-    properties: { title: 'Properties', path: 'properties', columns: ['name', 'address', 'district'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
-        fields: [{ name: 'name', label: 'Property name', required: true }, { name: 'address', label: 'Address', required: true }, { name: 'district', label: 'District', required: true }] },
+    properties: { title: 'Properties', path: 'properties', columns: ['name', 'property_type', 'address', 'district'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
+        fields: [{ name: 'name', label: 'Property name', required: true }, { name: 'property_type', label: 'Property type', options: ['RESIDENTIAL', 'COMMERCIAL'], required: true }, { name: 'address', label: 'Address', required: true }, { name: 'district', label: 'District', required: true }] },
     buildings: { title: 'Buildings', path: 'buildings', columns: ['name', 'property_id', 'description'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'property_id', label: 'Property', required: true }, { name: 'name', label: 'Building name', required: true }, { name: 'description', label: 'Notes' }] },
     floors: { title: 'Floors', path: 'floors', columns: ['building_id', 'level', 'label'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'building_id', label: 'Building', required: true }, { name: 'level', label: 'Floor level (0 is ground, negative for basements)', type: 'number', required: true }, { name: 'label', label: 'Floor label', required: true }] },
-    rooms: { title: 'Rooms', path: 'rooms', columns: ['number', 'floor_id', 'status', 'rent_ugx', 'deposit_ugx'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
-        fields: [{ name: 'property_id', label: 'Property', required: true }, { name: 'floor_id', label: 'Floor (optional)' }, { name: 'number', label: 'Room number', required: true }, { name: 'rent_ugx', label: 'Monthly rent (UGX)', type: 'number', required: true }, { name: 'deposit_ugx', label: 'Deposit (UGX)', type: 'number' }] },
-    tenants: { title: 'Tenants', path: 'tenants', columns: ['full_name', 'phone', 'email'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
-        fields: [{ name: 'full_name', label: 'Full name', required: true }, { name: 'phone', label: 'Phone', required: true }, { name: 'email', label: 'Email', type: 'email' }, { name: 'user_id', label: 'Linked tenant account' }] },
-    leases: { title: 'Leases', path: 'leases', columns: ['room_id', 'tenant_id', 'start_date', 'end_date', 'rent_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
+    rooms: { title: 'Rooms', path: 'rooms', columns: ['number', 'property_id', 'status', 'rent_ugx', 'deposit_ugx'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
+        fields: [{ name: 'property_id', label: 'Property', required: true }, { name: 'number', label: 'Room / unit number', required: true }, { name: 'rent_ugx', label: 'Monthly rent (UGX)', type: 'number', required: true }, { name: 'deposit_ugx', label: 'Security deposit reference (UGX)', type: 'number' }] },
+    tenants: { title: 'Tenants', path: 'tenants', columns: ['full_name', 'phone', 'email', 'account_active'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
+        fields: [{ name: 'full_name', label: 'Full name', required: true }, { name: 'phone', label: 'Phone', required: true }, { name: 'email', label: 'Email', type: 'email' }, ] },
+    leases: { title: 'Tenancy Agreements', path: 'leases', columns: ['room_id', 'tenant_id', 'start_date', 'end_date', 'rent_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'SUPER_ADMIN'],
         fields: [{ name: 'room_id', label: 'Room ID', required: true }, { name: 'tenant_id', label: 'Tenant ID', required: true }, { name: 'start_date', label: 'Start date', type: 'date', required: true }, { name: 'end_date', label: 'End date', type: 'date', required: true }, { name: 'rent_ugx', label: 'Rent (UGX)', type: 'number', required: true }, { name: 'deposit_ugx', label: 'Deposit (UGX)', type: 'number' }] },
-    invoices: { title: 'Rent invoices', path: 'invoices', columns: ['invoice_number', 'due_date', 'total_ugx', 'paid_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'],
+    invoices: { title: 'Bills & invoices', path: 'invoices', columns: ['invoice_number', 'due_date', 'total_ugx', 'paid_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'],
         fields: [{ name: 'lease_id', label: 'Lease ID', required: true }, { name: 'period_start', label: 'Period starts', type: 'date', required: true }, { name: 'period_end', label: 'Period ends', type: 'date', required: true }, { name: 'due_date', label: 'Payment due', type: 'date', required: true }, { name: 'total_ugx', label: 'Amount (UGX)', type: 'number', required: true }] },
-    payments: { title: 'Payments', path: 'payments', columns: ['invoice_id', 'method', 'amount_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'],
-        fields: [{ name: 'invoice_id', label: 'Invoice ID', required: true }, { name: 'method', label: 'Method', required: true, options: ['CASH', 'BANK_TRANSFER'] }, { name: 'amount_ugx', label: 'Amount (UGX)', type: 'number', required: true }, { name: 'reference', label: 'Bank transaction reference' }, { name: 'idempotency_key', label: 'Unique command reference', required: true }] },
+    payments: { title: 'Payments', path: 'payments', columns: ['invoice_id', 'charge_type', 'method', 'amount_ugx', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN'],
+        fields: [{ name: 'invoice_id', label: 'Invoice ID', required: true }, { name: 'charge_type', label: 'Payment reason', required: true, options: ['UNALLOCATED','RENT','WATER','ELECTRICITY','GARBAGE','INTERNET','SECURITY_DEPOSIT','MAINTENANCE','PARKING','CLEANING','DAMAGE','LATE_FEE','MISCELLANEOUS'] }, { name: 'method', label: 'Method', required: true, options: ['CASH', 'BANK_TRANSFER'] }, { name: 'amount_ugx', label: 'Amount (UGX)', type: 'number', required: true }, { name: 'reference', label: 'Bank transaction reference' }, { name: 'idempotency_key', label: 'Unique command reference', required: true }] },
     maintenance: { title: 'Maintenance', path: 'maintenance', columns: ['title', 'room_id', 'priority', 'status'], writable: ['OWNER', 'MANAGER', 'ACCOUNTANT', 'SUPER_ADMIN', 'TENANT'],
         fields: [{ name: 'room_id', label: 'Room ID', required: true }, { name: 'title', label: 'Issue', required: true }, { name: 'description', label: 'Description', required: true }, { name: 'priority', label: 'Priority', options: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] }] },
     receipts: { title: 'Non-fiscal receipts', path: 'receipts', columns: ['receipt_number', 'amount_ugx', 'valid', 'fiscal_status'], writable: [], fields: [] },
@@ -77,7 +81,7 @@ const RESOURCES = {
 const CARETAKER_RESOURCES = {
     rooms: { ...RESOURCES.rooms, path: 'caretaker/rooms', columns: ['number', 'status'], fields: [], writable: [] },
     payments: { ...RESOURCES.payments, path: 'caretaker/payments',
-        fields: [{ name: 'invoice_id', label: 'Invoice', required: true }, { name: 'amount_ugx', label: 'Cash collected (UGX)', type: 'number', required: true }, { name: 'idempotency_key', label: 'Unique cash reference', required: true }],
+        fields: [{ name: 'invoice_id', label: 'Invoice', required: true }, { name: 'charge_type', label: 'Payment reason', required: true, options: ['UNALLOCATED','RENT','WATER','ELECTRICITY','GARBAGE','INTERNET','SECURITY_DEPOSIT','MAINTENANCE','PARKING','CLEANING','DAMAGE','LATE_FEE','MISCELLANEOUS'] }, { name: 'amount_ugx', label: 'Cash collected (UGX)', type: 'number', required: true }, { name: 'idempotency_key', label: 'Unique cash reference', required: true }],
         writable: ['CARETAKER'] },
     maintenance: { ...RESOURCES.maintenance, path: 'caretaker/maintenance', writable: ['CARETAKER'] }
 };
@@ -112,15 +116,17 @@ function DataCell({ column, value }) {
 }
 // Public demos use only synthetic records. Role-specific passwords are
 // intentionally public TEST credentials, never production account secrets.
-// Temporary client-review credentials. They are intentionally public and
-// work only with the synthetic Mukono demo accounts while the review flag is on.
-const PUBLIC_DEMO_PASSWORDS = Object.freeze({
-  landlord: 'katslandlord@2026xx',
-  tenant: 'katstenant@2026xx'
-});
-const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true';
+// Public review accounts are fictional .invalid identities. The single shared
+// password is injected at build time and must never be reused on real accounts.
+const PUBLIC_DEMO_PASSWORD = String(import.meta.env.VITE_KATS_DEMO_PASSWORD || '').trim();
+const PUBLIC_DEMO_ENABLED = import.meta.env.VITE_KATS_PUBLIC_DEMO === 'true' &&
+    PUBLIC_DEMO_PASSWORD.length >= 12;
 const PUBLIC_DEMO_ACCOUNTS = [
   { email: 'owner@demo.mukono.kats.invalid', name: 'Demo Landlord — Grace Namatovu', role: 'OWNER' },
+  { email: 'superadmin@demo.mukono.kats.invalid', name: 'Demo Super Admin — Peter Waiswa', role: 'SUPER_ADMIN' },
+  { email: 'manager@demo.mukono.kats.invalid', name: 'Demo Property Manager — Brian Ssemakula', role: 'MANAGER' },
+  { email: 'accountant@demo.mukono.kats.invalid', name: 'Demo Accountant — Esther Nakato', role: 'ACCOUNTANT' },
+  { email: 'caretaker@demo.mukono.kats.invalid', name: 'Demo Caretaker — Isaac Mugisha', role: 'CARETAKER' },
   // Only the ten enabled Mukono tenant login accounts are exposed here.
   ...Array.from({ length: 10 }, (_, i) => {
     const number = i + 1;
@@ -271,10 +277,9 @@ function Login({ onSuccess }) {
           <summary>Demo logins · {PUBLIC_DEMO_ACCOUNTS.length} synthetic accounts</summary>
         <span className="pm-public-demo-label">MUKONO DISTRICT DEMO · SYNTHETIC RECORDS</span>
         <h2>Choose a workspace</h2>
-        <p className="pm-demo-context">Choose a landlord or tenant identity. Its temporary test password fills automatically; sign-in still uses the normal secure login endpoint.</p>
+        <p className="pm-demo-context">Choose a staff or tenant identity. A temporary synthetic review password fills automatically; sign-in still uses the normal secure login endpoint.</p>
         <div className="pm-demo-shared-password">
-          <div><span>Landlord password</span><code>{PUBLIC_DEMO_PASSWORDS.landlord}</code></div>
-          <div><span>Tenant password</span><code>{PUBLIC_DEMO_PASSWORDS.tenant}</code></div>
+          <div><span>Review password</span><code>Filled automatically after account selection</code></div>
         </div>
         <label className="pm-demo-search-label" htmlFor="pm-public-demo-search">Find a demo account</label>
         <input id="pm-public-demo-search" className="pm-demo-search" type="search" value={demoSearch}
@@ -286,7 +291,7 @@ function Login({ onSuccess }) {
           ).map(account => <button key={account.email} type="button" className="pm-public-demo-choice"
             onClick={() => {
               setEmail(account.email);
-              setPassword(account.role === 'OWNER' ? PUBLIC_DEMO_PASSWORDS.landlord : PUBLIC_DEMO_PASSWORDS.tenant);
+              setPassword(import.meta.env.VITE_KATS_DEMO_PASSWORD);
               
               setError('');
             }}>
@@ -308,6 +313,7 @@ function ResourcePage({ resource, user }) {
     const [serverFilter, setServerFilter] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [actionNotice, setActionNotice] = useState('');
     const [editing, setEditing] = useState(false);
     const [values, setValues] = useState({});
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -468,6 +474,50 @@ function ResourcePage({ resource, user }) {
             setBusy(false);
         }
     }
+
+    async function createTenantAccount(id) {
+        if (!window.confirm('Create a tenant login from the name and email on this tenant record and send an activation link?'))
+            return;
+        setBusy(true);
+        setError('');
+        setActionNotice('');
+        try {
+            const result = await api('tenants/' + encodeURIComponent(id) + '/account', {
+                method: 'POST', body: JSON.stringify({})
+            });
+            setActionNotice(result.message || 'Tenant account invitation recorded.');
+            await load();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not create tenant account');
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+
+
+    async function toggleTenantAccount(id, current) {
+        const action = current ? 'suspend' : 'restore';
+        const reason = window.prompt('Reason to ' + action + ' this tenant account');
+        if (!reason?.trim()) return;
+        if (!window.confirm('Confirm ' + action + 'ing this tenant portal account? A notice will be recorded and active sessions revoked when access is suspended.')) return;
+        setBusy(true);
+        setError('');
+        setActionNotice('');
+        try {
+            const result = await api('tenants/' + encodeURIComponent(id) + '/account/status', {
+                method: 'POST',
+                body: JSON.stringify({ is_active: !current, reason: reason.trim() }),
+            });
+            setActionNotice(result.message || 'Tenant account status updated.');
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not change tenant account access');
+        } finally {
+            setBusy(false);
+        }
+    }
     async function approve(id) {
         setBusy(true);
         setError('');
@@ -484,6 +534,7 @@ function ResourcePage({ resource, user }) {
     }
     return <section className="page"><div className="page-head"><div><span className="eyebrow">OPERATIONS</span><h1>{resource.title}</h1></div>{canWrite && <button className="button" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Add ' + resource.title.toLowerCase()}</button>}</div>
     {error && <div role="alert" className="error">{error} <button type="button" className="outline-button" onClick={() => { void load(); }}>Retry</button></div>}
+    {actionNotice && <p role="status" className="note">{actionNotice}</p>}
     {resource.path === 'payments' && <RentAdvances user={user}/>}
     {editing && canWrite && <form className="resource-form" onSubmit={submit}><h2>New record</h2><div className="fields">{resource.fields.filter(field => field.name !== 'idempotency_key').map(field => <label key={field.name}>{field.label}{field.options ? <select value={values[field.name] || ''} onChange={e => setValues({ ...values, [field.name]: e.target.value })} required={field.required}><option value="">Select</option>{field.options.map(option => <option key={option}>{option}</option>)}</select> : references[field.name]?.length ? <select value={values[field.name] || ''} onChange={e => setValues({ ...values, [field.name]: e.target.value })} required={field.required}><option value="">Select a record</option>{references[field.name].map(row => <option key={String(row.id)} value={String(row.id)}>{String(row.name || row.number || row.full_name || row.invoice_number || row.email || row.title || row.id)}</option>)}</select> : <input required={field.required} type={field.type || 'text'} min={field.type === 'number' ? (field.name === 'level' ? '-10' : '0') : undefined} value={values[field.name] || ''} onChange={e => setValues({ ...values, [field.name]: e.target.value })}/>}</label>)}</div><button className="button" disabled={busy}>{busy ? 'Saving…' : 'Save record'}</button></form>}
     <div className="record-toolbar">
@@ -491,13 +542,24 @@ function ResourcePage({ resource, user }) {
         <input type="search" placeholder={searchable ? 'Search all records (2+ characters)' : 'Filter this page'} value={filter} onChange={event => setFilter(event.target.value)}/></label>
       <span aria-live="polite">{searchable && serverFilter ? 'Database search' : 'Loaded records'}: {visibleRows.length} shown</span>
     </div>
-    {loading ? <p role="status" className="data-loading">Loading records…</p> : rows.length === 0 ? <div className="empty"><h2>{serverFilter || search ? 'No matching records' : 'No records yet'}</h2><p>{serverFilter || search ? 'Try another search or clear the filter.' : 'Authorized records will appear here after they are created.'}</p>{(serverFilter || search) && <button type="button" className="outline-button" onClick={() => setFilter('')}>Clear search</button>}</div> : visibleRows.length === 0 ? <div className="empty"><h2>No matching records</h2><p>Clear the filter to see the loaded records.</p><button type="button" className="outline-button" onClick={() => setFilter('')}>Clear filter</button></div> : <div className="data-table-wrap"><table><thead><tr>{resource.columns.map(col => <th key={col}>{col.replaceAll('_', ' ')}</th>)}{resource.path === 'payments' && <th>Cash receipt</th>}{resource.path === 'payments' && canWrite && <th>Review</th>}{(resource.path === 'payments' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'invoices' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'caretaker/rooms' || resource.path === 'caretaker/assignments' || resource.path === 'admin/users') && <th>Actions</th>}</tr></thead><tbody>{visibleRows.map((item, i) => <tr key={String(item.id || i)}>{resource.columns.map(col => <td key={col}><DataCell column={col} value={item[col]}/></td>)}{resource.path === 'payments' && <td>{item.method === 'CASH' && ['PENDING_REVIEW','RECONCILED','REVERSED'].includes(item.status) ?
+    {loading ? <p role="status" className="data-loading">Loading records…</p> : rows.length === 0 ? <div className="empty"><h2>{serverFilter || search ? 'No matching records' : 'No records yet'}</h2><p>{serverFilter || search ? 'Try another search or clear the filter.' : 'Authorized records will appear here after they are created.'}</p>{(serverFilter || search) && <button type="button" className="outline-button" onClick={() => setFilter('')}>Clear search</button>}</div> : visibleRows.length === 0 ? <div className="empty"><h2>No matching records</h2><p>Clear the filter to see the loaded records.</p><button type="button" className="outline-button" onClick={() => setFilter('')}>Clear filter</button></div> : <div className="data-table-wrap"><table><thead><tr>{resource.columns.map(col => <th key={col}>{col.replaceAll('_', ' ')}</th>)}{resource.path === 'payments' && <th>Cash receipt</th>}{resource.path === 'payments' && canWrite && <th>Review</th>}{(resource.path === 'payments' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'invoices' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'caretaker/rooms' || resource.path === 'caretaker/assignments' || resource.path === 'admin/users' || resource.path === 'tenants' && ['OWNER','MANAGER','SUPER_ADMIN'].includes(user.role)) && <th>Actions</th>}</tr></thead><tbody>{visibleRows.map((item, i) => <tr key={String(item.id || i)}>{resource.columns.map(col => <td key={col}><DataCell column={col} value={item[col]}/></td>)}{resource.path === 'payments' && <td>{item.method === 'CASH' && ['PENDING_REVIEW','RECONCILED','REVERSED'].includes(item.status) ?
         <a className="outline-button" href={'/api/v1/payments/' + encodeURIComponent(String(item.id)) + '/cash-acknowledgement.pdf'}>Written cash receipt</a> : '—'}</td>}{resource.path === 'payments' && canWrite && <td>{item.status === 'PENDING_REVIEW' ? <button className="outline-button" disabled={busy} onClick={() => approve(String(item.id))}>Approve*</button> : <span>—</span>}</td>}
     {resource.path === 'payments' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) && <td>{item.status === 'RECONCILED' ? <button className="outline-button" disabled={busy} onClick={() => financeAction('payments/' + String(item.id) + '/reverse')}>Reverse</button> : '—'}</td>}
     {resource.path === 'invoices' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) && <td>{item.status === 'ISSUED' && Number(item.paid_ugx) === 0 ? <button className="outline-button" disabled={busy} onClick={() => financeAction('invoices/' + String(item.id) + '/void')}>Void</button> : '—'}</td>}
     {resource.path === 'caretaker/rooms' && <td><button className="outline-button" disabled={busy} onClick={() => caretakerRoomStatus(String(item.id), 'MAINTENANCE')}>Needs repair</button> <button className="outline-button" disabled={busy} onClick={() => caretakerRoomStatus(String(item.id), 'CLEANING')}>Cleaning</button></td>}
     {resource.path === 'caretaker/assignments' && <td><button className="outline-button" disabled={busy} onClick={() => unassign(String(item.id))}>Unassign</button></td>}
-    {resource.path === 'admin/users' && <td><button className="outline-button" disabled={busy} onClick={() => toggleAccess(String(item.id), Boolean(item.is_active))}>{item.is_active ? 'Disable' : 'Enable'}</button></td>}</tr>)}</tbody></table></div>}
+    {resource.path === 'admin/users' && <td><button className="outline-button" disabled={busy} onClick={() => toggleAccess(String(item.id), Boolean(item.is_active))}>{item.is_active ? 'Disable' : 'Enable'}</button></td>}
+    {resource.path === 'tenants' && <td>{item.user_id
+        ? <div className="actions">
+            <span>{item.account_active ? 'Account active' : item.account_activated ? 'Account suspended' : 'Invitation not accepted'}</span>
+            {['OWNER','MANAGER','SUPER_ADMIN'].includes(user.role) && (item.account_active || item.account_activated)
+                && <button className="outline-button" disabled={busy}
+                    onClick={() => toggleTenantAccount(String(item.id), Boolean(item.account_active))}>
+                    {item.account_active ? 'Suspend' : 'Restore'}
+                </button>}
+          </div>
+        : <button className="outline-button" disabled={busy || !item.email}
+            onClick={() => createTenantAccount(String(item.id))}>Create login & invite</button>}</td>}</tr>)}</tbody></table></div>}
     {!loading && rows.length > 0 && <div className="pagination-controls" aria-label="Record pages">
       <div className="page-size"><label>Rows per page
         <select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>
@@ -542,7 +604,7 @@ function Dashboard({ user }) {
     return <section className="page kats-overview kats-dashboard-flow">
       <header className="kats-overview-head kats-dash-hero">
         <div>
-          <span className="eyebrow">PORTFOLIO / YOUR DAILY BRIEF</span>
+          <span className="eyebrow">PROPERTIES / DAILY OPERATIONS</span>
           <h1>Welcome back, {user.full_name.split(' ')[0]}.</h1>
           <p>Clear decisions first. Every figure is recorded; unverified payments are excluded from collected rent.</p>
         </div>
@@ -555,7 +617,7 @@ function Dashboard({ user }) {
         <button type="button" className="outline-button small"
           onClick={() => setRevision(v => v + 1)}>Retry</button>
       </p>}
-      {!summary && !error ? <p role="status" className="data-loading">Loading your portfolio overview…</p>
+      {!summary && !error ? <p role="status" className="data-loading">Loading your properties overview…</p>
         : summary && <>
           <div className="kats-overview-spotlight">
             <div className="kats-overview-primary kats-spotlight-feature">
@@ -582,7 +644,7 @@ function Dashboard({ user }) {
             </div>
           </div>
           <details className="kats-workflow-disclosure kats-summary-disclosure">
-            <summary>Portfolio health <span>Occupancy, occupied and vacant units</span></summary>
+            <summary>Property overview <span>Occupancy, occupied and vacant units</span></summary>
             <div className="stat-grid">
               <div className="stat"><small>Occupied rooms</small>
                 <strong>{occupied.toLocaleString('en-UG')}</strong></div>
@@ -685,99 +747,67 @@ function ReportsPage() {
 }
 
 function TenantHome() {
-    const [summary, setSummary] = useState(null);
     const [lease, setLease] = useState(null);
     const [error, setError] = useState('');
-    const [leaseError, setLeaseError] = useState('');
-    const [leaseLoading, setLeaseLoading] = useState(true);
-    const [reload, setReload] = useState(0);
+    const [loading, setLoading] = useState(true);
     useEffect(() => {
         let active = true;
-        setError('');
-        setLeaseError('');
-        setLeaseLoading(true);
-        api('tenant/dashboard').then(result => {
-            if (active) setSummary(result);
-        }).catch(err => {
-            if (active) setError(apiErrorDetails(err));
-        });
         api('tenant/lease').then(result => {
             if (active) setLease(result.lease || null);
         }).catch(err => {
-            if (active) setLeaseError(apiErrorDetails(err));
-        }).finally(() => {if (active) setLeaseLoading(false);});
-        return () => {active = false;};
-    }, [reload]);
-    useEffect(() => {
-        const updated = () => setReload(value => value + 1);
-        window.addEventListener('kats:data-updated', updated);
-        return () => window.removeEventListener('kats:data-updated', updated);
+            if (active) setError(apiErrorDetails(err));
+        }).finally(() => {
+            if (active) setLoading(false);
+        });
+        return () => { active = false; };
     }, []);
-    const money = amount => 'UGX ' + Number(amount || 0).toLocaleString('en-UG');
+    const supportNumber = (import.meta.env.VITE_SUPPORT_WHATSAPP || '').replace(/[^0-9]/g, '');
     return <section className="page kats-dashboard-flow kats-tenant-dashboard">
       <header className="kats-overview-head kats-dash-hero">
-        <div><span className="eyebrow">MY HOME / MY RENTAL ACCOUNT</span>
+        <div><span className="eyebrow">TENANT OPERATIONS</span>
           <h1>Welcome home.</h1>
-          <p>Your rent position, next steps and records — all in one calm workspace.</p></div>
-        <VictoryLink to="/invoices" label="View my invoices"
-          winText="Stay on top"/>
+          <p>Notices, property care, tenancy records, and requests to your property team.</p></div>
+        <VictoryLink to="/maintenance" label="Raise an issue" winText="Get support"/>
       </header>
-      <div className="kats-flow-label"><span>01 / MY RENT POSITION</span>
-        <p>See the recorded amount due before deciding what to do next.</p></div>
-      {error && <p className="error" role="alert">{error}
-        <button type="button" className="outline-button small"
-          onClick={() => setReload(v => v + 1)}>Retry summary</button></p>}
-      {summary ? <div className="kats-tenant-money-panel">
-        <div className="kats-tenant-feature">
-          <span className="kats-overview-label">CURRENT RECORDED OUTSTANDING</span>
-          <strong>{money(summary.outstanding_ugx)}</strong>
-          <span>Across your non-void rent invoices</span>
-          <Link to="/invoices">See invoices <ArrowRight size={16} aria-hidden="true"/></Link>
-        </div>
-        <div className="kats-tenant-totals">
-          <div className="stat"><small>Invoiced</small>
-            <strong>{money(summary.total_ugx)}</strong></div>
-          <div className="stat"><small>Applied to rent</small>
-            <strong>{money(summary.paid_ugx)}</strong></div>
-        </div>
-      </div> : !error && <p role="status" className="data-loading">Loading rental summary…</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <section className="kats-dash-steps" aria-labelledby="kats-tenant-next">
-        <div className="kats-flow-label"><span>02 / WHAT TO DO NEXT</span>
-          <p>Review, confirm and request help without searching through menus.</p></div>
-        <h2 id="kats-tenant-next">Quick steps</h2>
+        <h2 id="kats-tenant-next">Your workspace</h2>
         <div className="kats-action-grid">
-          <Link to="/invoices" className="kats-action-card">
-            <span className="kats-action-number">01 · REVIEW</span><strong>My invoices</strong>
-            <span>Check rent charges and due dates.</span><ArrowRight size={18}/></Link>
-          <Link to="/payments" className="kats-action-card">
-            <span className="kats-action-number">02 · CONFIRM</span><strong>My payments</strong>
-            <span>Follow receipt verification and payment history.</span>
+          <Link to="/communications" className="kats-action-card">
+            <span className="kats-action-number">01 · STAY INFORMED</span>
+            <strong>Notices & messages</strong>
+            <span>Read and acknowledge communications from your landlord.</span>
             <ArrowRight size={18}/></Link>
           <Link to="/maintenance" className="kats-action-card">
-            <span className="kats-action-number">03 · REQUEST CARE</span><strong>Get help</strong>
-            <span>Report or follow a maintenance request.</span>
+            <span className="kats-action-number">02 · PROPERTY CARE</span>
+            <strong>Raise or track an issue</strong>
+            <span>Report a fault and follow maintenance progress.</span>
+            <ArrowRight size={18}/></Link>
+          <Link to="/invoices" className="kats-action-card">
+            <span className="kats-action-number">03 · BILLS</span>
+            <strong>My bills and due dates</strong>
+            <span>See rent, utilities, other charges, and outstanding balances.</span>
+            <ArrowRight size={18}/></Link>
+          <Link to="/utilities" className="kats-action-card">
+            <span className="kats-action-number">04 · UTILITIES</span>
+            <strong>Utility records</strong>
+            <span>Review meter readings and utility charges linked to your tenancy.</span>
             <ArrowRight size={18}/></Link>
         </div>
       </section>
       <details className="kats-workflow-disclosure kats-lease-disclosure">
-        <summary>My lease and home details <span>Unit, rent and lease dates</span></summary>
-        {leaseError && <p role="alert">{leaseError}
-          <button type="button" className="outline-button small"
-            onClick={() => setReload(v=>v+1)}>Retry</button></p>}
-        {leaseLoading ? <p role="status">Loading lease…</p> : lease
+        <summary>My tenancy and home details <span>Property, unit, rent and agreement dates</span></summary>
+        {loading ? <p role="status">Loading tenancy…</p> : lease
           ? <div className="kats-lease-summary">
               <div><small>PROPERTY</small><strong>{lease.property_name || 'Your property'}</strong></div>
               <div><small>UNIT</small><strong>{lease.room_number || lease.room_id}</strong></div>
-              <div><small>MONTHLY RENT</small><strong>{money(lease.rent_ugx)}</strong></div>
-              <div><small>LEASE ENDS</small><strong>{lease.end_date}</strong></div>
-            </div> : !leaseError ? <p>No active lease is linked to your account.</p> : null}
-        <Link to="/statements">Open my statement <ArrowRight size={15}/></Link>
+              <div><small>MONTHLY RENT</small><strong>UGX {Number(lease.rent_ugx || 0).toLocaleString('en-UG')}</strong></div>
+              <div><small>AGREEMENT ENDS</small><strong>{lease.end_date}</strong></div>
+            </div> : <p>No active tenancy agreement is linked to your account.</p>}
+        <Link to="/documents">View tenancy agreement and records <ArrowRight size={15}/></Link>
       </details>
-      <div className="kats-flow-label"><span>03 / UNDERSTAND YOUR HISTORY</span>
-        <p>Verified receipts, payment status and exact billing-period trends.</p></div>
-      <Suspense fallback={<p className="data-loading" role="status">Loading rental charts…</p>}>
-        <TenantAnalytics />
-      </Suspense>
+      {supportNumber && <p className="note">Need help? <a href={'https://wa.me/' + supportNumber}
+        target="_blank" rel="noopener noreferrer">Contact the help desk on WhatsApp</a>.</p>}
     </section>;
 }
 function CaretakerHome() {
@@ -798,7 +828,29 @@ function Portal({ user, logout, systemReady }) {
     const location = useLocation();
     const page = location.pathname.slice(1);
     const canOperate = roles.includes(user.role);
-    const nav = canOperate ? ['dashboard', 'properties', 'buildings', 'floors', 'rooms', 'room-placement', 'portfolio-editor', 'tenants', 'leases', 'proration', 'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging', 'assets', 'preventive-maintenance', 'disputes', 'expenses', 'expense-approvals', 'reports', 'trends', 'arrears', ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || user.role === 'ACCOUNTANT' ? ['finance-health','journal-control','general-ledger','bank-reconciliation'] : []), 'statements', 'receipts', 'mobile-money', 'efris', 'inspections', 'renewals', 'deposits', 'work-orders', 'documents', 'notifications', 'privacy-requests', 'security', ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' ? ['settings'] : []), ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' ? ['users', 'invitations', 'permissions', 'legal', 'audit', 'inquiries'] : []), ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || user.role === 'MANAGER' ? ['assignments'] : [])] : user.role === 'CARETAKER' ? ['dashboard', 'rooms', 'payments', 'utilities', 'maintenance', 'assets', 'preventive-maintenance', 'work-orders', 'inspections', 'documents', 'notifications', 'privacy-requests', 'security', 'receipts'] : ['dashboard', 'invoices', 'payments', 'utilities', 'statements', 'receipts', 'deposits', 'maintenance', 'disputes', 'inspections', 'documents', 'mobile-money', 'notifications', 'privacy-requests', 'security'];
+    const nav = canOperate
+        ? ['dashboard', 'properties', 'rooms', 'tenants', 'leases', 'renewals',
+           ...(user.role === 'OWNER' || user.role === 'MANAGER' || user.role === 'SUPER_ADMIN'
+             ? ['communications'] : []),
+           'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging',
+           'preventive-maintenance', 'disputes', 'expenses', 'expense-approvals',
+           'reports', 'trends', 'arrears',
+           ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN'
+             ? ['quickbooks'] : []),
+           ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || user.role === 'ACCOUNTANT'
+             ? ['finance-health', 'journal-control', 'general-ledger', 'bank-reconciliation',
+                'statements', 'receipts', 'mobile-money', 'efris'] : []),
+           'work-orders', 'documents', 'notifications', 'profile', 'privacy-requests', 'security',
+           ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN'
+             ? ['settings', 'users', 'invitations', 'permissions', 'legal', 'audit', 'inquiries'] : []),
+           ...(user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || user.role === 'MANAGER'
+             ? ['assignments'] : [])]
+        : user.role === 'CARETAKER'
+          ? ['dashboard', 'rooms', 'utilities', 'maintenance', 'work-orders',
+             'documents', 'notifications', 'profile', 'privacy-requests', 'security']
+          : ['dashboard', 'invoices', 'payments', 'utilities', 'maintenance', 'disputes',
+             'communications', 'documents', 'mobile-money', 'receipts', 'notifications', 'profile',
+             'privacy-requests', 'security'];
     const viewResource = user.role === 'CARETAKER' ? CARETAKER_RESOURCES[page] : RESOURCES[page];
     const pageTitle = page.replaceAll('-', ' ').replace(/^./, c => c.toUpperCase());
     return <div className="portal">
@@ -822,7 +874,12 @@ function Portal({ user, logout, systemReady }) {
                 page === 'privacy-requests' && nav.includes(page) ? <PrivacyRequestsPage role={user.role}/> :
                 page === 'disputes' && nav.includes(page) ? <DisputesPage role={user.role}/> :
                 page === 'preventive-maintenance' && nav.includes(page) ? <PreventiveMaintenancePage role={user.role}/> :
-                page === 'notifications' && nav.includes(page) ? <NotificationsPage /> : page === 'inspections' && nav.includes(page) ? <InspectionsPage user={user}/> :
+                page === 'notifications' && nav.includes(page) ? <NotificationsPage /> :
+                page === 'communications' && nav.includes(page) ? <CommunicationsPage user={user}/> :
+                page === 'invoices' && nav.includes(page) ? <InvoicesPage user={user}/> :
+                page === 'quickbooks' && nav.includes(page) ? <QuickBooksPage user={user}/> :
+                page === 'profile' && nav.includes(page) ? <ProfilePage user={user}/> :
+                page === 'inspections' && nav.includes(page) ? <InspectionsPage user={user}/> :
                     page === 'mobile-money' && nav.includes(page) ? <MobileMoneyPage /> : page === 'efris' && nav.includes(page) ? <FiscalPage /> :
                         page === 'documents' && nav.includes(page) ? <DocumentsPage /> : page === 'legal' && nav.includes(page) ? <LegalAdminPage /> :
                             page === 'audit' && nav.includes(page) ? <AuditPage /> : page === 'inquiries' && nav.includes(page) ? <ContactInboxPage /> :
@@ -908,7 +965,7 @@ export default function App() {
       'maintenance-aging','assets','expenses','expense-approvals','reports','trends','arrears',
       'finance-health','journal-control','general-ledger','bank-reconciliation','search','statements',
       'receipts','users','invitations','permissions','assignments','notifications','inspections',
-      'renewals','deposits','work-orders','settings','mobile-money','efris','documents','legal',
+      'renewals','deposits','work-orders','settings','mobile-money','efris','quickbooks','profile','documents','legal',
       'audit','inquiries','privacy-requests','disputes','preventive-maintenance','security','more'
     ]);
     const firstSegment = location.pathname.split('/').filter(Boolean)[0] || '';
@@ -936,9 +993,9 @@ export default function App() {
         <Route key={slug} path={'/'+slug} element={<LegalPage slug={slug}/>}/>
       )}
     </Route>
-    {['dashboard', 'properties', 'buildings', 'floors', 'rooms', 'room-placement', 'portfolio-editor', 'tenants', 'leases', 'proration', 'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging', 'assets', 'expenses', 'expense-approvals', 'reports', 'trends', 'arrears', 'finance-health', 'journal-control', 'general-ledger', 'bank-reconciliation', 'search', 'statements', 'receipts', 'users', 'invitations', 'permissions', 'assignments', 'notifications', 'inspections', 'renewals', 'deposits', 'work-orders', 'settings', 'mobile-money', 'efris', 'documents', 'legal', 'audit', 'inquiries', 'privacy-requests', 'disputes', 'preventive-maintenance', 'security', 'more'].map(path => <Route key={path} path={'/' + path} element={user ? <Portal user={user} logout={logout} systemReady={systemReady}/> : <Navigate to="/login" replace/>}/>)}
-    {['dashboard', 'payments', 'invoices', 'receipts', 'maintenance', 'lease', 'profile'].map(path => <Route key={'tenant-' + path} path={'/tenant/' + path} element={<Navigate to={path === 'lease' ? '/dashboard' : path === 'profile' ? '/security' : '/' + path} replace/>}/>)}
-    {['dashboard', 'rooms', 'maintenance', 'inspections', 'payments', 'profile'].map(path => <Route key={'caretaker-' + path} path={'/caretaker/' + path} element={<Navigate to={path === 'profile' ? '/security' : '/' + path} replace/>}/>)}
+    {['dashboard', 'properties', 'buildings', 'floors', 'rooms', 'room-placement', 'portfolio-editor', 'tenants', 'leases', 'proration', 'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging', 'assets', 'expenses', 'expense-approvals', 'reports', 'trends', 'arrears', 'finance-health', 'journal-control', 'general-ledger', 'bank-reconciliation', 'search', 'statements', 'receipts', 'users', 'invitations', 'permissions', 'assignments', 'notifications', 'inspections', 'renewals', 'deposits', 'work-orders', 'settings', 'mobile-money', 'efris', 'documents', 'legal', 'audit', 'inquiries', 'privacy-requests', 'disputes', 'preventive-maintenance', 'communications', 'quickbooks', 'profile', 'security', 'more'].map(path => <Route key={path} path={'/' + path} element={user ? <Portal user={user} logout={logout} systemReady={systemReady}/> : <Navigate to="/login" replace/>}/>)}
+    {['dashboard', 'payments', 'invoices', 'receipts', 'maintenance', 'lease', 'profile'].map(path => <Route key={'tenant-' + path} path={'/tenant/' + path} element={<Navigate to={path === 'lease' ? '/dashboard' : path === 'profile' ? '/profile' : '/' + path} replace/>}/>)}
+    {['dashboard', 'rooms', 'maintenance', 'inspections', 'payments', 'profile'].map(path => <Route key={'caretaker-' + path} path={'/caretaker/' + path} element={<Navigate to={path === 'profile' ? '/profile' : '/' + path} replace/>}/>)}
     {['users', 'roles', 'permissions', 'integrations', 'efris', 'payments', 'audit-logs', 'legal-pages', 'system-settings'].map(path => <Route key={'admin-' + path} path={'/admin/' + path} element={<Navigate to={path === 'audit-logs' ? '/audit' : path === 'legal-pages' ? '/legal' : path === 'system-settings' ? '/security' :
                     path === 'integrations' ? '/efris' : path === 'roles' || path === 'permissions' ? '/permissions' : '/' + path} replace/>}/>)}
     <Route path="*" element={<NotFoundPage/>}/>

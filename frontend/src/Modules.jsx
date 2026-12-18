@@ -89,9 +89,31 @@ export function InspectionsPage({ user }) {
 export function MobileMoneyPage() {
     const [invoices, setInvoices] = useState([]), [payment, setPayment] = useState(null);
     const [reference, setReference] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
-    const [form, setForm] = useState({ invoice_id: '', amount_ugx: '', msisdn: '', provider: 'MTN_MOMO' });
+    const [form, setForm] = useState({ invoice_id: '', charge_type: 'UNALLOCATED', amount_ugx: '', msisdn: '', provider: 'MTN_MOMO' });
+    const [chargeOptions, setChargeOptions] = useState([{ value: 'UNALLOCATED', label: 'Unallocated legacy balance' }]);
     const [command, setCommand] = useState(() => crypto.randomUUID());
     useEffect(() => { getRows('invoices').then(setInvoices).catch(e => setError(err(e))); }, []);
+    async function selectInvoice(invoiceId) {
+        setForm(current => ({ ...current, invoice_id: invoiceId, charge_type: 'UNALLOCATED' }));
+        setChargeOptions([{ value: 'UNALLOCATED', label: 'Unallocated legacy balance' }]);
+        if (!invoiceId) return;
+        try {
+            const response = await api('invoices/' + encodeURIComponent(invoiceId) + '/lines');
+            const values = [...new Set((response.items || [])
+                .map(line => txt(line.charge_type)).filter(Boolean))];
+            const options = values.map(value => ({
+                value, label: value.replaceAll('_', ' ').toLowerCase()
+                    .replace(/\b\w/g, char => char.toUpperCase()),
+            }));
+            if (!options.length) options.push({
+                value: 'UNALLOCATED', label: 'Unallocated legacy balance',
+            });
+            setChargeOptions(options);
+            setForm(current => ({ ...current, charge_type: options[0].value }));
+        } catch (e) {
+            setError(err(e));
+        }
+    }
     async function submit(e) {
         e.preventDefault();
         setBusy(true);
@@ -130,12 +152,16 @@ export function MobileMoneyPage() {
     }
     return <section className="page"><span className="eyebrow">RENT COLLECTION</span><h1>Mobile money</h1><p>MTN MoMo and Airtel Money are enabled only after provider onboarding. A payment prompt is never proof of settlement.</p><Notice error={error}/>{message && <p role="status" className="module-card">{message}</p>}
   <form className="resource-form" onSubmit={submit}><h2>Request payment</h2><div className="fields">
-  <label>Invoice<select required value={form.invoice_id} onChange={e => setForm({ ...form, invoice_id: e.target.value })}><option value="">Select invoice</option>{invoices.filter(i => !['PAID', 'VOID', 'CREDITED'].includes(txt(i.status))).map(i => <option key={txt(i.id)} value={txt(i.id)}>{txt(i.invoice_number)} · {money(Number(i.total_ugx) - Number(i.paid_ugx) - Number(i.credit_ugx || 0))} outstanding</option>)}</select></label>
+  <label>Invoice<select required value={form.invoice_id} onChange={e => void selectInvoice(e.target.value)}><option value="">Select invoice</option>{invoices.filter(i => !['PAID', 'VOID', 'CREDITED'].includes(txt(i.status))).map(i => <option key={txt(i.id)} value={txt(i.id)}>{txt(i.invoice_number)} · {money(Number(i.total_ugx) - Number(i.paid_ugx) - Number(i.credit_ugx || 0))} outstanding</option>)}</select></label>
+  <label>Payment reason<select required value={form.charge_type}
+    onChange={e => setForm({ ...form, charge_type: e.target.value })}>
+    {chargeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select></label>
   <label>Network<select value={form.provider} onChange={e => setForm({ ...form, provider: e.target.value })}><option value="MTN_MOMO">MTN MoMo</option><option value="AIRTEL_MONEY">Airtel Money</option></select></label>
   <label>Amount UGX<input required type="number" min="1" value={form.amount_ugx} onChange={e => setForm({ ...form, amount_ugx: e.target.value })}/></label>
   <label>Phone (256...)<input required inputMode="tel" pattern="256[37][0-9]{8}" value={form.msisdn} onChange={e => setForm({ ...form, msisdn: e.target.value })}/></label></div>
   <button className="button" disabled={busy}>{busy ? 'Contacting provider…' : 'Send payment prompt'}</button>
-  </form>{payment && <div className="module-card"><h2>Transaction status</h2><p>State: <strong>{txt(payment.status)}</strong></p><p>Provider reference: {reference || '—'}</p>
+  </form>{payment && <div className="module-card"><h2>Transaction status</h2><p>State: <strong>{txt(payment.status)}</strong></p><p>Payment reason: {txt(payment.charge_type).replaceAll('_', ' ')}</p><p>Provider reference: {reference || '—'}</p>
    <button className="button" disabled={busy} onClick={verify}>{busy ? 'Checking…' : 'Verify with provider'}</button>
    <button className="outline-button" onClick={() => { setPayment(null); setCommand(crypto.randomUUID()); setMessage(''); }}>New payment request</button></div>}</section>;
 }
@@ -163,7 +189,10 @@ export function FiscalPage() {
     return <section className="page"><span className="eyebrow">UGANDA REVENUE AUTHORITY</span><h1>EFRIS fiscalization</h1><p>Submission records are not fiscal documents until URA accepts them and assigns a fiscal document number.</p>
     <Notice error={error}/>{notice && <p role="status">{notice}</p>}
     <form className="resource-form" onSubmit={submit}><h2>Queue eligible invoice</h2><label>Invoice<select required value={invoiceId} onChange={e => setInvoiceId(e.target.value)}><option value="">Select invoice</option>{invoices.filter(i => i.status !== 'VOID').map(i => <option value={txt(i.id)} key={txt(i.id)}>{txt(i.invoice_number)}</option>)}</select></label><button className="button" disabled={busy}>{busy ? 'Queueing…' : 'Queue fiscalization'}</button></form>
-    <h2>Submission history</h2>{!rows.length ? <Empty>No fiscalization records.</Empty> : <div className="module-list">{rows.map(row => <article className="module-card" key={txt(row.id)}><h3>{txt(row.document_type)} · {txt(row.state)}</h3><p>Invoice: {txt(row.invoice_id)}</p><small>URA fiscal document: {txt(row.fiscal_document_number)}</small></article>)}</div>}
+    <h2>Submission history</h2>{!rows.length ? <Empty>No fiscalization records.</Empty> : <div className="module-list">{rows.map(row => <article className="module-card" key={txt(row.id)}><h3>{txt(row.document_type)} · {txt(row.state)}</h3><p>Invoice: {txt(row.invoice_id)}</p>{row.payment_id && <p>Verified payment: {txt(row.payment_id)}</p>}
+        <small>URA fiscal document: {txt(row.fiscal_document_number)}</small>
+        {row.verification_url && <p><a href={row.verification_url} target="_blank" rel="noopener noreferrer">Verify fiscal document</a></p>}
+        {row.last_error_code && <p className="note">Last adapter result: {txt(row.last_error_code)}</p>}</article>)}</div>}
   </section>;
 }
 export function LegalAdminPage() {
@@ -466,47 +495,283 @@ export function DepositsPage({ user }) {
   </section>;
 }
 export function WorkOrdersPage({ user }) {
-    const [maintenance, setMaintenance] = useState([]), [selected, setSelected] = useState(''), [orders, setOrders] = useState([]);
-    const [scope, setScope] = useState(''), [cost, setCost] = useState('0'), [error, setError] = useState(''), [notice, setNotice] = useState('');
+    const [maintenance, setMaintenance] = useState([]);
+    const [technicians, setTechnicians] = useState([]);
+    const [selected, setSelected] = useState('');
+    const [orders, setOrders] = useState([]);
+    const [scope, setScope] = useState('');
+    const [cost, setCost] = useState('0');
+    const [assignedUserId, setAssignedUserId] = useState('');
+    const [contractor, setContractor] = useState('');
+    const [quoteFile, setQuoteFile] = useState(null);
+    const [quoteAmount, setQuoteAmount] = useState('');
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
     const [busy, setBusy] = useState(false);
-    useEffect(() => { getRows(user.role === 'CARETAKER' ? 'caretaker/maintenance' : 'maintenance').then(setMaintenance).catch(e => setError(err(e))); }, [user.role]);
-    const load = useCallback(() => selected ? getRows('maintenance/' + selected + '/work-orders').then(setOrders).catch(e => setError(err(e))) : Promise.resolve(), [selected]);
+
+    useEffect(() => {
+        getRows(user.role === 'CARETAKER' ? 'caretaker/maintenance' : 'maintenance')
+            .then(setMaintenance).catch(e => setError(err(e)));
+        if (user.role !== 'CARETAKER') {
+            getRows('caretaker/roster').then(setTechnicians).catch(() => setTechnicians([]));
+        }
+    }, [user.role]);
+
+    const load = useCallback(() => selected
+        ? getRows('maintenance/' + encodeURIComponent(selected) + '/work-orders')
+            .then(setOrders).catch(e => setError(err(e)))
+        : Promise.resolve(), [selected]);
     useEffect(() => { void load(); }, [load]);
-    async function submit(e) {
-        e.preventDefault();
+
+    async function uploadQuote(roomId) {
+        if (!quoteFile) return null;
+        const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+        if (!allowed.includes(quoteFile.type) || quoteFile.size < 1 || quoteFile.size > 8 * 1024 * 1024) {
+            throw new Error('Quotation must be a PDF or image and no larger than 8 MB.');
+        }
+        const p = await api('documents/presign', {
+            method: 'POST',
+            body: JSON.stringify({
+                filename: quoteFile.name, mime_type: quoteFile.type,
+                size_bytes: quoteFile.size, category: 'WORK_ORDER_QUOTE',
+                room_id: roomId,
+            }),
+        });
+        const fields = new FormData();
+        Object.entries(p.upload.fields).forEach(([key, value]) => fields.append(key, value));
+        fields.append('file', quoteFile);
+        const uploaded = await fetch(p.upload.url, {
+            method: 'POST', body: fields, credentials: 'omit',
+        });
+        if (!uploaded.ok) throw new Error('Private object storage rejected the quotation upload.');
+        const completed = await api('documents/' + encodeURIComponent(p.document.id) + '/complete', {
+            method: 'POST',
+        });
+        if (completed.document?.status !== 'UPLOADED') {
+            throw new Error('Quotation did not pass the private document security scan.');
+        }
+        return p.document.id;
+    }
+
+    async function submit(event) {
+        event.preventDefault();
+        const request = maintenance.find(item => txt(item.id) === selected);
+        if (!request) return;
         setBusy(true);
         setError('');
+        setNotice('');
         try {
-            await api('maintenance/' + selected + '/work-orders', { method: 'POST', body: JSON.stringify({ scope, estimated_cost_ugx: Number(cost) }) });
-            setNotice('Work order created');
+            const quotationId = await uploadQuote(request.room_id);
+            const result = await api('maintenance/' + encodeURIComponent(selected) + '/work-orders', {
+                method: 'POST',
+                body: JSON.stringify({
+                    scope,
+                    estimated_cost_ugx: Number(cost),
+                    assigned_user_id: assignedUserId || undefined,
+                    contractor_name: contractor.trim() || undefined,
+                    quotation_document_id: quotationId || undefined,
+                    quotation_amount_ugx: quotationId ? Number(quoteAmount) : undefined,
+                }),
+            });
+            setNotice(quotationId
+                ? 'Work order created. The attached quotation is pending independent manager approval.'
+                : 'Work order created and assigned.');
+            setScope('');
+            setQuoteFile(null);
+            setQuoteAmount('');
             await load();
-        }
-        catch (e) {
+        } catch (e) {
             setError(err(e));
-        }
-        finally {
+        } finally {
             setBusy(false);
         }
     }
+
     async function change(id, status) {
         setBusy(true);
         setError('');
         try {
-            await api('work-orders/' + id + '/status', { method: 'POST', body: JSON.stringify({ status }) });
+            await api('work-orders/' + encodeURIComponent(id) + '/status', {
+                method: 'POST', body: JSON.stringify({ status }),
+            });
             await load();
-        }
-        catch (e) {
+        } catch (e) {
             setError(err(e));
-        }
-        finally {
+        } finally {
             setBusy(false);
         }
     }
-    return <section className="page"><h1>Maintenance work orders</h1><Notice error={error}/>{notice && <p role="status">{notice}</p>}
-    <label>Select request<select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Select maintenance request</option>{maintenance.map(m => <option key={txt(m.id)} value={txt(m.id)}>{txt(m.title)} · {txt(m.room_id)}</option>)}</select></label>
-    {user.role !== 'CARETAKER' && <form className="resource-form" onSubmit={submit}><h2>New work order</h2><label>Work scope<textarea rows={3} required value={scope} onChange={e => setScope(e.target.value)}/></label><label>Estimated cost UGX<input type="number" min="0" value={cost} onChange={e => setCost(e.target.value)}/></label><button className="button" disabled={busy || !selected}>Assign work</button></form>}
-    <h2>Work order history</h2>{!orders.length ? <Empty>No work orders for this request.</Empty> : <div className="module-list">{orders.map(o => <article className="module-card" key={txt(o.id)}><h3>{txt(o.status)}</h3><p>{txt(o.scope)}</p><p>Estimate: {money(o.estimated_cost_ugx)} · Actual: {money(o.actual_cost_ugx)}</p>{user.role !== 'CARETAKER' && o.status !== 'COMPLETED' && <div className="actions"><button className="outline-button" onClick={() => change(txt(o.id), 'IN_PROGRESS')}>In progress</button><button className="outline-button" onClick={() => change(txt(o.id), 'COMPLETED')}>Complete</button></div>}</article>)}</div>}
-  </section>;
+
+    async function submitAssignedQuote(event, order) {
+        event.preventDefault();
+        const request = maintenance.find(item => txt(item.id) === txt(order.request_id));
+        if (!request) {
+            setError('The assigned maintenance request is no longer available.');
+            return;
+        }
+        if (!quoteFile || !quoteAmount) {
+            setError('Choose a quotation file and enter its amount.');
+            return;
+        }
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const documentId = await uploadQuote(request.room_id);
+            if (!documentId) throw new Error('Quotation upload did not return a document reference.');
+            await api('work-orders/' + encodeURIComponent(order.id) + '/quote', {
+                method: 'POST',
+                body: JSON.stringify({
+                    quotation_document_id: documentId,
+                    quotation_amount_ugx: Number(quoteAmount),
+                }),
+            });
+            setQuoteFile(null);
+            setQuoteAmount('');
+            setNotice('Your quotation was submitted. Work cannot start until a manager independently approves it.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function reviewQuote(id, decision) {
+        const reason = window.prompt(decision === 'APPROVE'
+            ? 'Approval reason and budget authorization'
+            : 'Reason for rejecting this quotation');
+        if (!reason?.trim()) return;
+        setBusy(true);
+        setError('');
+        try {
+            await api('work-orders/' + encodeURIComponent(id) + '/quote/review', {
+                method: 'POST', body: JSON.stringify({ decision, reason }),
+            });
+            setNotice(decision === 'APPROVE' ? 'Quotation approved.' : 'Quotation rejected.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function downloadQuote(id) {
+        try {
+            const result = await api('documents/' + encodeURIComponent(id) + '/download');
+            const url = new URL(result.url);
+            if (url.protocol !== 'https:' || url.username || url.password) {
+                throw new Error('Quotation download URL is invalid.');
+            }
+            window.open(url.href, '_blank', 'noopener,noreferrer');
+        } catch (e) {
+            setError(err(e));
+        }
+    }
+
+    const canReview = ['OWNER', 'MANAGER', 'SUPER_ADMIN'].includes(user.role);
+    return <section className="page">
+        <span className="eyebrow">PROPERTY OPERATIONS</span>
+        <h1>Maintenance work orders</h1>
+        <p>Assign work, collect private quotations, and require a second person to approve costs before work starts.</p>
+        <Notice error={error}/>
+        {notice && <p role="status">{notice}</p>}
+        <label>Select maintenance request
+            <select value={selected} onChange={e => setSelected(e.target.value)}>
+                <option value="">Select maintenance request</option>
+                {maintenance.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                    {txt(item.title)} · Unit {txt(item.room_id)}
+                </option>)}
+            </select>
+        </label>
+        {user.role !== 'CARETAKER' && <form className="resource-form" onSubmit={submit}>
+            <h2>Issue work order</h2>
+            <label>Work scope<textarea rows={3} required value={scope}
+                onChange={e => setScope(e.target.value)}/></label>
+            <div className="fields">
+                <label>Estimated cost (UGX)
+                    <input type="number" min="0" step="1" value={cost}
+                        onChange={e => setCost(e.target.value)}/>
+                </label>
+                <label>Assigned technician / property worker
+                    <select value={assignedUserId} onChange={e => setAssignedUserId(e.target.value)}>
+                        <option value="">Unassigned</option>
+                        {technicians.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                            {txt(item.full_name)} · {txt(item.email)}
+                        </option>)}
+                    </select>
+                </label>
+                <label>External service provider (optional)
+                    <input maxLength={200} value={contractor}
+                        onChange={e => setContractor(e.target.value)}/>
+                </label>
+                <label>Quotation amount (UGX)
+                    <input type="number" min="1" step="1" value={quoteAmount}
+                        onChange={e => setQuoteAmount(e.target.value)}
+                        required={Boolean(quoteFile)}/>
+                </label>
+                <label>Quotation file (optional, PDF/JPG/PNG/WebP, max 8 MB)
+                    <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"
+                        onChange={e => setQuoteFile(e.target.files?.[0] || null)}/>
+                </label>
+            </div>
+            <button className="button" disabled={busy || !selected || (Boolean(quoteFile) && !quoteAmount)}>
+                {busy ? 'Saving…' : 'Create work order'}
+            </button>
+        </form>}
+        <h2>Work order history</h2>
+        {!orders.length ? <Empty>No work orders for this request.</Empty> :
+            <div className="module-list">{orders.map(order => {
+                const assignedToMe = order.assigned_user_id === user.id;
+                const waiting = order.quotation_status === 'PENDING';
+                const canUpdate = canReview || (user.role === 'CARETAKER' && assignedToMe);
+                return <article className="module-card" key={txt(order.id)}>
+                    <h3>{txt(order.status)}</h3>
+                    <p>{txt(order.scope)}</p>
+                    <p>Estimate: {money(order.estimated_cost_ugx)} · Actual: {money(order.actual_cost_ugx)}</p>
+                    {order.quotation_status !== 'NOT_REQUIRED' && <p>
+                        Quotation: {txt(order.quotation_status)} · {money(order.quotation_amount_ugx)}
+                    </p>}
+                    {order.quotation_document_id && <button className="outline-button" type="button"
+                        onClick={() => void downloadQuote(txt(order.quotation_document_id))}>Open quotation securely</button>}
+                    {user.role === 'CARETAKER' && assignedToMe && !waiting
+                        && order.quotation_status !== 'APPROVED'
+                        && !['COMPLETED', 'CANCELLED'].includes(order.status) && <form
+                            className="resource-form" onSubmit={event => void submitAssignedQuote(event, order)}>
+                        <h4>Submit your quotation for approval</h4>
+                        <div className="fields">
+                            <label>Quotation amount (UGX)
+                                <input type="number" min="1" step="1" required
+                                    value={quoteAmount}
+                                    onChange={event => setQuoteAmount(event.target.value)}/>
+                            </label>
+                            <label>Quotation file (PDF/JPG/PNG/WebP, max 8 MB)
+                                <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required
+                                    onChange={event => setQuoteFile(event.target.files?.[0] || null)}/>
+                            </label>
+                        </div>
+                        <button className="button" type="submit"
+                            disabled={busy || !quoteFile || !quoteAmount}>
+                            {busy ? 'Uploading and submitting…' : 'Submit quotation'}
+                        </button>
+                    </form>}
+                    {canReview && waiting && <div className="actions">
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void reviewQuote(txt(order.id), 'APPROVE')}>Approve quotation</button>
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void reviewQuote(txt(order.id), 'REJECT')}>Reject quotation</button>
+                    </div>}
+                    {canUpdate && !waiting && order.status !== 'COMPLETED' && order.status !== 'CANCELLED'
+                        && order.status !== 'QUOTE_REJECTED' && <div className="actions">
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void change(txt(order.id), 'IN_PROGRESS')}>In progress</button>
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void change(txt(order.id), 'COMPLETED')}>Complete</button>
+                    </div>}
+                </article>;
+            })}</div>}
+    </section>;
 }
 export function SettingsAdminPage() {
     const [rows, setRows] = useState([]), [key, setKey] = useState('business_display_name');
@@ -597,4 +862,605 @@ export function ContactInboxPage() {
       </article>)}
     </div>}
   </section>;
+}
+
+export function CommunicationsPage({ user }) {
+    const isTenant = user.role === 'TENANT';
+    const [rows, setRows] = useState([]);
+    const [tenants, setTenants] = useState([]);
+    const [properties, setProperties] = useState([]);
+    const [audience, setAudience] = useState('RESIDENTIAL');
+    const [propertyId, setPropertyId] = useState('');
+    const [tenantIds, setTenantIds] = useState([]);
+    const [subject, setSubject] = useState('');
+    const [body, setBody] = useState('');
+    const [error, setError] = useState('');
+    const [message, setMessage] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    const load = useCallback(async () => {
+        try {
+            const result = await api('communications');
+            setRows(result.items || []);
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void load();
+        if (!isTenant) {
+            getRows('tenants').then(setTenants).catch(e => setError(err(e)));
+            getRows('properties').then(setProperties).catch(e => setError(err(e)));
+        }
+    }, [load, isTenant]);
+
+    async function submit(event) {
+        event.preventDefault();
+        setBusy(true);
+        setError('');
+        setMessage('');
+        try {
+            const payload = { audience, subject: subject.trim(), body: body.trim() };
+            if (propertyId) payload.property_id = propertyId;
+            if (audience === 'INDIVIDUAL') payload.tenant_ids = tenantIds;
+            const result = await api('communications', {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            });
+            setMessage(result.notice || (result.recipient_count + ' recipients notified'));
+            setSubject('');
+            setBody('');
+            setTenantIds([]);
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function acknowledge(id) {
+        setBusy(true);
+        setError('');
+        try {
+            await api('communications/' + encodeURIComponent(id) + '/acknowledge', {
+                method: 'POST',
+                body: JSON.stringify({}),
+            });
+            setRows(current => current.map(row => row.id === id
+                ? { ...row, acknowledged_at: new Date().toISOString() } : row));
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="page">
+        <span className="eyebrow">{isTenant ? 'LANDLORD UPDATES' : 'TENANCY OPERATIONS'}</span>
+        <h1>{isTenant ? 'Notices & communications' : 'Notices & communications'}</h1>
+        <p>{isTenant
+            ? 'Read messages and notices from property management. Acknowledge each notice after reviewing it.'
+            : 'Send a recorded message to residential tenants, commercial tenants, or selected individuals. Email delivery and tenant acknowledgement are tracked separately.'}</p>
+        <Notice error={error}/>
+        {message && <p className="module-card" role="status">{message}</p>}
+        {!isTenant && <form className="resource-form" onSubmit={submit}>
+            <h2>Send a communication</h2>
+            <div className="fields">
+                <label>Audience
+                    <select value={audience} onChange={event => {
+                        setAudience(event.target.value);
+                        setTenantIds([]);
+                    }}>
+                        <option value="RESIDENTIAL">All active residential tenants</option>
+                        <option value="COMMERCIAL">All active commercial tenants</option>
+                        <option value="ALL">All active tenants</option>
+                        <option value="INDIVIDUAL">Selected tenants</option>
+                    </select>
+                </label>
+                <label>Limit to property (optional)
+                    <select value={propertyId} onChange={event => setPropertyId(event.target.value)}>
+                        <option value="">All matching properties</option>
+                        {properties.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                            {txt(item.name)} · {txt(item.property_type)}
+                        </option>)}
+                    </select>
+                </label>
+                {audience === 'INDIVIDUAL' && <label>Tenants
+                    <select multiple size={5} value={tenantIds}
+                        onChange={event => setTenantIds(Array.from(
+                            event.target.selectedOptions, option => option.value
+                        ))}>
+                        {tenants.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                            {txt(item.full_name)} · {txt(item.phone)}
+                        </option>)}
+                    </select>
+                </label>}
+                <label>Subject
+                    <input required maxLength={200} value={subject}
+                        onChange={event => setSubject(event.target.value)}/>
+                </label>
+            </div>
+            <label>Message
+                <textarea required maxLength={10000} rows={5} value={body}
+                    onChange={event => setBody(event.target.value)}/>
+            </label>
+            <button className="button" disabled={busy || (audience === 'INDIVIDUAL' && !tenantIds.length)}>
+                {busy ? 'Sending…' : 'Send communication'}
+            </button>
+        </form>}
+        <div className="page-head">
+            <h2>{isTenant ? 'Your notices' : 'Communication history'}</h2>
+            <button type="button" className="outline-button" onClick={() => void load()}>Refresh</button>
+        </div>
+        {loading ? <p role="status" className="data-loading">Loading communications…</p>
+            : !rows.length ? <Empty>{isTenant ? 'There are no landlord notices yet.' : 'No communications have been sent yet.'}</Empty>
+            : <div className="module-list">{rows.map(row => <article className="module-card" key={txt(row.id)}>
+                <h3>{txt(row.subject)}</h3>
+                <p>{txt(row.body)}</p>
+                <small>{row.created_at ? new Date(row.created_at).toLocaleString('en-UG') : ''}</small>
+                {isTenant ? <>
+                    <p className="note">Email: {txt(row.email_status === 'SENT' ? 'accepted by mail server' : row.email_status || 'not available')}</p>
+                    {row.acknowledged_at
+                        ? <p role="status">Acknowledged {new Date(row.acknowledged_at).toLocaleString('en-UG')}</p>
+                        : <button className="outline-button" disabled={busy}
+                            onClick={() => void acknowledge(txt(row.id))}>Acknowledge notice</button>}
+                </> : <p className="note">
+                    Audience: {txt(row.audience)} · Recipients: {row.recipient_count || 0} ·
+                    Acknowledged: {row.acknowledged_count || 0} ·
+                    Email accepted: {row.email_sent_count || 0} ·
+                    Email pending: {row.email_pending_count || 0}
+                </p>}
+            </article>)}</div>}
+    </section>;
+}
+
+export function InvoicesPage({ user }) {
+    const isTenant = user.role === 'TENANT';
+    const [rows, setRows] = useState([]);
+    const [leases, setLeases] = useState([]);
+    const [tenants, setTenants] = useState([]);
+    const [rooms, setRooms] = useState([]);
+    const [expanded, setExpanded] = useState({});
+    const [linesByInvoice, setLinesByInvoice] = useState({});
+    const [form, setForm] = useState({
+        lease_id: '',
+        period_start: new Date().toISOString().slice(0, 7) + '-01',
+        period_end: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)
+            .toISOString().slice(0, 10),
+        due_date: new Date().toISOString().slice(0, 7) + '-05',
+    });
+    const [lines, setLines] = useState([{
+        charge_type: 'RENT', description: 'Monthly rent', quantity: '1',
+        unit_price_ugx: '',
+    }]);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    const load = useCallback(async () => {
+        try {
+            const result = await api('invoices');
+            setRows(result.items || []);
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void load();
+        if (!isTenant) {
+            Promise.all([
+                getRows('leases?status=ACTIVE'),
+                getRows('tenants'),
+                getRows('rooms'),
+            ]).then(([leaseRows, tenantRows, roomRows]) => {
+                setLeases(leaseRows);
+                setTenants(tenantRows);
+                setRooms(roomRows);
+                if (leaseRows.length) setForm(current => ({
+                    ...current, lease_id: current.lease_id || txt(leaseRows[0].id),
+                }));
+            }).catch(e => setError(err(e)));
+        }
+    }, [load, isTenant]);
+
+    const tenantNames = Object.fromEntries(tenants.map(item => [txt(item.id), txt(item.full_name)]));
+    const roomNumbers = Object.fromEntries(rooms.map(item => [txt(item.id), txt(item.number)]));
+    const money = value => 'UGX ' + Number(value || 0).toLocaleString('en-UG');
+
+    function updateLine(index, field, value) {
+        setLines(current => current.map((line, i) => i === index
+            ? { ...line, [field]: value } : line));
+    }
+    function addLine() {
+        if (lines.length < 30) setLines(current => [...current, {
+            charge_type: 'WATER', description: '', quantity: '1', unit_price_ugx: '',
+        }]);
+    }
+    function removeLine(index) {
+        setLines(current => current.length > 1 ? current.filter((_, i) => i !== index) : current);
+    }
+    async function submit(event) {
+        event.preventDefault();
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const payloadLines = lines.map(line => ({
+                charge_type: line.charge_type,
+                description: line.description.trim(),
+                quantity: Number(line.quantity),
+                unit_price_ugx: Number(line.unit_price_ugx),
+            }));
+            if (payloadLines.some(line => !line.description || !Number.isSafeInteger(line.quantity)
+                || line.quantity < 1 || !Number.isSafeInteger(line.unit_price_ugx)
+                || line.unit_price_ugx < 0)) {
+                throw new Error('Enter a description, positive whole quantity, and non-negative whole UGX amount for every charge.');
+            }
+            const result = await api('invoices', {
+                method: 'POST',
+                body: JSON.stringify({ ...form, lines: payloadLines }),
+            });
+            setNotice('Invoice ' + result.invoice.invoice_number + ' was issued. Review the invoice ledger and email configuration for tenant notification.');
+            setLines([{ charge_type: 'RENT', description: 'Monthly rent', quantity: '1', unit_price_ugx: '' }]);
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+    async function toggleLines(invoiceId) {
+        const next = !expanded[invoiceId];
+        setExpanded(current => ({ ...current, [invoiceId]: next }));
+        if (next && !linesByInvoice[invoiceId]) {
+            try {
+                const result = await api('invoices/' + encodeURIComponent(invoiceId) + '/lines');
+                setLinesByInvoice(current => ({ ...current, [invoiceId]: result.items || [] }));
+            } catch (e) {
+                setError(err(e));
+            }
+        }
+    }
+    const chargeOptions = [
+        ['RENT', 'Rent'], ['WATER', 'Water'], ['ELECTRICITY', 'Electricity'],
+        ['GARBAGE', 'Garbage'], ['INTERNET', 'Internet'],
+        ['SECURITY_DEPOSIT', 'Security deposit'], ['MAINTENANCE', 'Maintenance'],
+        ['PARKING', 'Parking'], ['CLEANING', 'Cleaning'],
+        ['DAMAGE', 'Damage'], ['LATE_FEE', 'Late fee'], ['MISCELLANEOUS', 'Other approved charge'],
+    ];
+
+    return <section className="page">
+        <span className="eyebrow">TENANCY BILLING</span>
+        <h1>{isTenant ? 'My bills & outstanding charges' : 'Bills & invoices'}</h1>
+        <p>{isTenant
+            ? 'Every issued charge, due date, verified payment, and remaining balance for your tenancy is shown here.'
+            : 'Issue one invoice with clear line items for rent, water, electricity, garbage, internet, deposits, maintenance, and other approved charges.'}</p>
+        <Notice error={error}/>
+        {notice && <p role="status" className="module-card">{notice}</p>}
+        {!isTenant && <form className="resource-form" onSubmit={submit}>
+            <h2>Issue a tenant invoice</h2>
+            <div className="fields">
+                <label>Tenancy agreement
+                    <select required value={form.lease_id} onChange={e => setForm({ ...form, lease_id: e.target.value })}>
+                        <option value="">Select active tenancy</option>
+                        {leases.map(lease => <option key={txt(lease.id)} value={txt(lease.id)}>
+                            {tenantNames[txt(lease.tenant_id)] || txt(lease.tenant_id)} ·
+                            {roomNumbers[txt(lease.room_id)] ? ' Unit ' + roomNumbers[txt(lease.room_id)] : ''}
+                            {' · ' + txt(lease.id).slice(0, 8)}
+                        </option>)}
+                    </select>
+                </label>
+                <label>Billing period start
+                    <input type="date" required value={form.period_start}
+                        onChange={e => setForm({ ...form, period_start: e.target.value })}/>
+                </label>
+                <label>Billing period end
+                    <input type="date" required value={form.period_end}
+                        onChange={e => setForm({ ...form, period_end: e.target.value })}/>
+                </label>
+                <label>Due date
+                    <input type="date" required value={form.due_date}
+                        onChange={e => setForm({ ...form, due_date: e.target.value })}/>
+                </label>
+            </div>
+            <h3>Invoice charges</h3>
+            {lines.map((line, index) => <div className="fields module-card" key={index}>
+                <label>Charge type
+                    <select value={line.charge_type}
+                        onChange={e => updateLine(index, 'charge_type', e.target.value)}>
+                        {chargeOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                </label>
+                <label>Description
+                    <input required maxLength={300} value={line.description}
+                        onChange={e => updateLine(index, 'description', e.target.value)}/>
+                </label>
+                <label>Quantity
+                    <input type="number" min="1" max="100000" step="1" required
+                        value={line.quantity} onChange={e => updateLine(index, 'quantity', e.target.value)}/>
+                </label>
+                <label>Unit amount (UGX)
+                    <input type="number" min="0" step="1" required
+                        value={line.unit_price_ugx} onChange={e => updateLine(index, 'unit_price_ugx', e.target.value)}/>
+                </label>
+                <button type="button" className="outline-button" disabled={lines.length === 1}
+                    onClick={() => removeLine(index)}>Remove charge</button>
+            </div>)}
+            <div className="actions">
+                <button type="button" className="outline-button" disabled={lines.length >= 30}
+                    onClick={addLine}>Add another charge</button>
+                <button type="submit" className="button" disabled={busy || !form.lease_id}>
+                    {busy ? 'Issuing…' : 'Issue invoice'}
+                </button>
+            </div>
+            <p className="note">Invoice number is generated by KATS. Rent overlap, invoice totals, and payment/ledger posting are validated by the server. Sending an invoice email depends on the scheduled email worker and SMTP configuration.</p>
+        </form>}
+        <div className="page-head">
+            <h2>{isTenant ? 'My issued bills' : 'Invoice register'}</h2>
+            <button type="button" className="outline-button" onClick={() => void load()}>Refresh</button>
+        </div>
+        {loading ? <p role="status">Loading invoices…</p>
+            : !rows.length ? <Empty>{isTenant ? 'You have no issued bills.' : 'No invoices have been issued yet.'}</Empty>
+            : <div className="module-list">{rows.map(invoice => {
+                const outstanding = Number(invoice.total_ugx || 0)
+                    - Number(invoice.paid_ugx || 0) - Number(invoice.credit_ugx || 0);
+                return <article className="module-card" key={txt(invoice.id)}>
+                    <div className="page-head">
+                        <div><h3>{txt(invoice.invoice_number)}</h3>
+                            <p>{isTenant ? 'Your account' : txt(invoice.tenant_name)} · Due {txt(invoice.due_date)}</p></div>
+                        <strong>{money(invoice.total_ugx)}</strong>
+                    </div>
+                    <p>Paid: {money(invoice.paid_ugx)} · Credited: {money(invoice.credit_ugx)}
+                        {' · Outstanding: ' + money(outstanding)}</p>
+                    <p>Status: {txt(invoice.status)}</p>
+                    <button className="outline-button" type="button"
+                        onClick={() => void toggleLines(txt(invoice.id))}>
+                        {expanded[invoice.id] ? 'Hide charges' : 'View charges'}
+                    </button>
+                    {expanded[invoice.id] && <div className="module-list">
+                        {(linesByInvoice[invoice.id] || []).map(line => <div className="module-card" key={txt(line.id)}>
+                            <strong>{txt(line.description)}</strong>
+                            <p>{txt(line.charge_type)} · {line.quantity} × {money(line.unit_price_ugx)}
+                                {' = ' + money(line.amount_ugx)}</p>
+                        </div>)}
+                    </div>}
+                    {isTenant && <Link className="button" to="/payments">Make or review payment</Link>}
+                </article>;
+            })}</div>}
+    </section>;
+}
+
+export function QuickBooksPage({ user }) {
+    const [status, setStatus] = useState(null);
+    const [events, setEvents] = useState([]);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const canManage = ['OWNER', 'SUPER_ADMIN'].includes(user.role);
+
+    const load = useCallback(async () => {
+        try {
+            const [connection, history] = await Promise.all([
+                api('quickbooks/status'),
+                api('quickbooks/events'),
+            ]);
+            setStatus(connection);
+            setEvents(history.items || []);
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('connected') === '1') setNotice('QuickBooks authorization completed. Confirm the company and account mappings before syncing.');
+        if (params.get('connected') === '0') setNotice('QuickBooks authorization was cancelled.');
+        void load();
+    }, [load]);
+
+    function connect() {
+        window.location.assign('/api/v1/quickbooks/connect');
+    }
+    async function sync() {
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const result = await api('quickbooks/sync', { method: 'POST', body: JSON.stringify({}) });
+            setNotice(result.message || 'Financial records queued for sync.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+    async function disconnect() {
+        if (!window.confirm('Disconnect this QuickBooks company? Existing mappings and audit records will be retained.')) return;
+        setBusy(true);
+        setError('');
+        try {
+            const result = await api('quickbooks/disconnect', { method: 'POST', body: JSON.stringify({}) });
+            setNotice(result.message);
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="page">
+        <span className="eyebrow">ACCOUNTING INTEGRATION</span>
+        <h1>QuickBooks Online</h1>
+        <p>Sync KATS-issued invoices, independently verified tenant payments, and approved landlord expenses to the connected QuickBooks company.</p>
+        <Notice error={error}/>
+        {notice && <p className="module-card" role="status">{notice}</p>}
+        {loading ? <p role="status">Checking QuickBooks connection…</p> : <>
+            <article className="module-card">
+                <div className="page-head">
+                    <div><h2>Connection</h2>
+                        <p>Status: <strong>{txt(status?.status || 'NOT_CONNECTED')}</strong></p>
+                        <p>Environment: {txt(status?.environment)} · Company ID: {txt(status?.realm_id)}</p>
+                        <p>Last successful sync: {status?.last_sync_at
+                            ? new Date(status.last_sync_at).toLocaleString('en-UG') : 'No successful sync yet'}</p>
+                    </div>
+                    <span className="badge">{status?.connected ? 'Connected' : 'Not connected'}</span>
+                </div>
+                {status?.configured === false && <p className="note">
+                    Server-side Intuit credentials, encryption key, currency, and account/item mappings are not fully configured.
+                </p>}
+                {canManage && <div className="actions">
+                    {!status?.connected && <button type="button" className="button"
+                        disabled={!status?.configured} onClick={connect}>Connect QuickBooks</button>}
+                    {status?.connected && <button type="button" className="button"
+                        disabled={busy} onClick={() => void sync()}>{busy ? 'Queueing…' : 'Queue accounting sync'}</button>}
+                    {status?.status !== 'NOT_CONNECTED' && <button type="button" className="outline-button"
+                        disabled={busy} onClick={() => void disconnect()}>Disconnect</button>}
+                    <button type="button" className="outline-button" onClick={() => void load()}>Refresh</button>
+                </div>}
+                <div className="stat-grid">
+                    <div className="stat"><small>Pending</small><strong>{status?.pending || 0}</strong></div>
+                    <div className="stat"><small>Synced</small><strong>{status?.synced || 0}</strong></div>
+                    <div className="stat"><small>Blocked</small><strong>{status?.blocked || 0}</strong></div>
+                    <div className="stat"><small>Failed</small><strong>{status?.failed || 0}</strong></div>
+                </div>
+                {status?.last_error_code && <p className="note">Latest integration issue: {txt(status.last_error_code)}</p>}
+            </article>
+            <div className="page-head"><h2>Sync register</h2>
+                <button type="button" className="outline-button" onClick={() => void load()}>Refresh history</button>
+            </div>
+            {!events.length ? <Empty>No QuickBooks sync events yet.</Empty> :
+                <div className="module-list">{events.map(event => <article className="module-card" key={txt(event.id)}>
+                    <div className="page-head"><strong>{txt(event.source_type)} · {txt(event.event_type)}</strong>
+                        <span>{txt(event.status)}</span></div>
+                    <p>Source record: {txt(event.source_id)}</p>
+                    <p>Attempts: {event.attempt_count || 0} · Error: {txt(event.last_error_code)}</p>
+                    <small>{event.synced_at
+                        ? 'Synced ' + new Date(event.synced_at).toLocaleString('en-UG')
+                        : 'Queued ' + (event.created_at ? new Date(event.created_at).toLocaleString('en-UG') : '')}</small>
+                </article>)}</div>}
+        </>}
+        <p className="note">A queued event is not a QuickBooks posting. Only a provider response with an external transaction ID changes an event to Synced. Reconcile company currency and account mappings before the first production sync.</p>
+    </section>;
+}
+
+export function ProfilePage({ user }) {
+    const [documentId, setDocumentId] = useState('');
+    const [photoUrl, setPhotoUrl] = useState('');
+    const [file, setFile] = useState(null);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    const load = useCallback(async () => {
+        try {
+            const result = await api('me/profile-photo');
+            const id = result.document?.id || '';
+            setDocumentId(id);
+            if (id) {
+                const link = await api('documents/' + encodeURIComponent(id) + '/download');
+                setPhotoUrl(link.url || '');
+            } else {
+                setPhotoUrl('');
+            }
+            setError('');
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => { void load(); }, [load]);
+
+    async function upload(event) {
+        event.preventDefault();
+        if (!file) return;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+            || file.size < 1 || file.size > 2 * 1024 * 1024) {
+            setError('Choose a JPG, PNG or WebP image no larger than 2 MB.');
+            return;
+        }
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const signed = await api('documents/presign', {
+                method: 'POST',
+                body: JSON.stringify({
+                    filename: file.name, mime_type: file.type,
+                    size_bytes: file.size, category: 'PROFILE_PHOTO',
+                }),
+            });
+            const data = new FormData();
+            Object.entries(signed.upload.fields).forEach(([key, value]) => data.append(key, value));
+            data.append('file', file);
+            const response = await fetch(signed.upload.url, {
+                method: 'POST', body: data, credentials: 'omit',
+            });
+            if (!response.ok) throw new Error('Private storage rejected the profile image.');
+            const completed = await api('documents/' + encodeURIComponent(signed.document.id) + '/complete', {
+                method: 'POST',
+            });
+            if (completed.document?.status !== 'UPLOADED') {
+                throw new Error('The profile image did not pass the security scan.');
+            }
+            await api('me/profile-photo', {
+                method: 'POST', body: JSON.stringify({ document_id: signed.document.id }),
+            });
+            setFile(null);
+            setNotice('Profile photo updated. The previous private file remains in the audit record.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="page">
+        <span className="eyebrow">ACCOUNT SETTINGS</span>
+        <h1>My profile</h1>
+        <p>Manage your account image. Profile photos are stored privately, scanned, and visible only to the account owner.</p>
+        <Notice error={error}/>
+        {notice && <p role="status" className="module-card">{notice}</p>}
+        <article className="module-card">
+            <div className="page-head">
+                {photoUrl
+                    ? <img src={photoUrl} alt="Your profile" width="112" height="112"
+                        style={{ borderRadius: '50%', objectFit: 'cover' }}/>
+                    : <span className="identity-avatar" aria-hidden="true">{user.full_name.trim().charAt(0).toUpperCase()}</span>}
+                <div><h2>{txt(user.full_name)}</h2><p>{txt(user.email)} · {txt(user.role)}</p></div>
+            </div>
+            {loading && <p role="status">Loading profile…</p>}
+            {documentId && <p className="note">A private profile image is set on this account.</p>}
+        </article>
+        <form className="resource-form" onSubmit={upload}>
+            <h2>{documentId ? 'Change profile photo' : 'Add profile photo'}</h2>
+            <label>Choose image (JPG, PNG or WebP, maximum 2 MB)
+                <input type="file" accept="image/jpeg,image/png,image/webp"
+                    onChange={event => setFile(event.target.files?.[0] || null)} required/>
+            </label>
+            <button type="submit" className="button" disabled={busy || !file}>
+                {busy ? 'Uploading and scanning…' : 'Save profile photo'}
+            </button>
+        </form>
+    </section>;
 }

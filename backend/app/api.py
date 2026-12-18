@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone, timedelta
 import unicodedata
 import hashlib
+import secrets
 import re
 from functools import wraps
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from argon2.exceptions import VerifyMismatchError, VerificationError
 from sqlalchemy import func, case, or_, and_
 from sqlalchemy.exc import IntegrityError
 from .extensions import db, limiter
+from .payment_reasons import PAYMENT_REASON_TYPES, validate_payment_reason, default_payment_reason
 from .models import (
     User, RefreshSession, Permission, Role, RolePermission, Property, Building, Floor, Room, RoomStateHistory, Tenant, Lease,
     Invoice, InvoiceLine, CreditNote, Payment, LedgerEntry, MaintenanceRequest, Expense, ExpenseEvent, AuditLog, CaretakerAssignment, Inspection
@@ -407,18 +409,24 @@ def properties(user):
                               Property.address.ilike(term,escape="\\"),
                               Property.district.ilike(term,escape="\\")))
     results = list_page(Property, query.order_by(Property.name, Property.id))
-    return jsonify(items=[serialize(p, "id", "name", "address", "district") for p in results.items], total=results.total, page=results.page)
+    return jsonify(items=[serialize(p, "id", "name", "address", "district", "property_type") for p in results.items], total=results.total, page=results.page)
 
 @api.post("/properties")
 @roles(*OPERATIONS)
 def add_property(user):
     obj = data()
-    p = Property(name=required_string(obj, "name", 200), address=required_string(obj, "address", 400), district=required_string(obj, "district", 120))
+    property_type = str(obj.get("property_type", "RESIDENTIAL")).upper()
+    if property_type not in ("RESIDENTIAL", "COMMERCIAL"):
+        return fail("Property type must be RESIDENTIAL or COMMERCIAL")
+    p = Property(name=required_string(obj, "name", 200),
+                 address=required_string(obj, "address", 400),
+                 district=required_string(obj, "district", 120),
+                 property_type=property_type)
     db.session.add(p)
     db.session.flush()
     audit(user, "property.create", "property", p.id)
     db.session.commit()
-    return jsonify(property=serialize(p, "id", "name", "address", "district")), 201
+    return jsonify(property=serialize(p, "id", "name", "address", "district", "property_type")), 201
 
 @api.get("/rooms")
 @roles(*STAFF)
@@ -492,7 +500,164 @@ def change_room_status(user, room_id):
 def tenants(user):
     query = bounded_search(db.session.query(Tenant), Tenant.full_name, Tenant.phone, Tenant.email)
     results = list_page(Tenant, query.order_by(Tenant.full_name, Tenant.id))
-    return jsonify(items=[serialize(t, "id", "full_name", "phone", "email") for t in results.items], total=results.total)
+    tenant_rows = results.items
+    user_ids = [tenant.user_id for tenant in tenant_rows if tenant.user_id]
+    account_states = {
+        account_id: (is_active, session_version)
+        for account_id, is_active, session_version in db.session.query(
+            User.id, User.is_active, User.session_version
+        ).filter(User.id.in_(user_ids)).all()
+    } if user_ids else {}
+    items = [{
+        **serialize(tenant, "id", "full_name", "phone", "email"),
+        "user_id": tenant.user_id,
+        "account_active": account_states.get(tenant.user_id, (None, 0))[0]
+            if tenant.user_id else None,
+        "account_activated": account_states.get(tenant.user_id, (None, 0))[1] > 0
+            if tenant.user_id else False,
+    } for tenant in tenant_rows]
+    return jsonify(items=items, total=results.total)
+
+
+@api.post("/tenants/<tenant_id>/account")
+@roles("OWNER", "MANAGER", "SUPER_ADMIN")
+@limiter.limit("20 per hour")
+def create_tenant_account(user, tenant_id):
+    """Create an inactive tenant login from the verified tenant record and invite securely."""
+    from .mail import mail_configured, MailNotConfigured
+    from .account_recovery import create_token, send_link, utcnow
+    tenant = db.session.query(Tenant).filter_by(id=tenant_id).with_for_update().first()
+    if not tenant:
+        abort(404)
+    if tenant.user_id:
+        account = db.session.get(User, tenant.user_id)
+        return jsonify(
+            user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+            reused=True,
+            message="This tenant already has a linked account."
+        ), 200
+    email = (tenant.email or "").strip().lower()
+    if not email or "@" not in email:
+        return fail("Add a valid tenant email address before creating an account", 409)
+    if not mail_configured():
+        return fail("Transactional email is not configured; no account was created", 503)
+    existing = db.session.query(User).filter_by(email=email).first()
+    if existing:
+        return fail("This email already belongs to an account. Verify ownership and link it through the account review process.", 409)
+    account = User(
+        full_name=tenant.full_name,
+        email=email,
+        role="TENANT",
+        password_hash=hasher.hash(secrets.token_urlsafe(48)),
+        is_active=False,
+    )
+    db.session.add(account)
+    db.session.flush()
+    tenant.user_id = account.id
+    secret, token = create_token(account.id, "INVITE", user.id)
+    audit(user, "tenant.account_invited", "tenant", tenant.id,
+          account_id=account.id, email=email)
+    db.session.commit()
+    try:
+        send_link(account, "INVITE", secret)
+    except MailNotConfigured:
+        token.consumed_at = utcnow()
+        db.session.commit()
+        return fail("The account was created but remains inactive because email delivery failed. Resend its invitation after fixing SMTP.", 503)
+    return jsonify(
+        user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+        message="Tenant account created. An activation link was sent to the email on the tenant record."
+    ), 201
+
+
+
+@api.post("/tenants/<tenant_id>/account/status")
+@roles("OWNER", "MANAGER", "SUPER_ADMIN")
+@limiter.limit("20 per hour")
+def set_tenant_account_status(user, tenant_id):
+    """Suspend or restore a previously activated tenant login with a durable notice."""
+    from .notifications import notify_operational_event
+    from .communication_models import TenantCommunication, TenantCommunicationRecipient
+
+    tenant = db.session.query(Tenant).filter_by(id=tenant_id).with_for_update().first()
+    if not tenant:
+        abort(404)
+    account = db.session.query(User).filter_by(
+        id=tenant.user_id, role="TENANT"
+    ).with_for_update().first() if tenant.user_id else None
+    if not account:
+        return fail("This tenant has no linked login account", 409)
+
+    obj = data()
+    active = obj.get("is_active")
+    if type(active) is not bool:
+        return fail("is_active must be a boolean")
+    reason = required_string(obj, "reason", 500)
+    if active and account.session_version == 0:
+        return fail(
+            "The tenant has not accepted the original invitation. "
+            "Resend the invitation instead of manually activating the account.",
+            409,
+        )
+    if account.is_active == active:
+        return jsonify(
+            user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+            changed=False,
+            message="Tenant account already has the requested status.",
+        )
+
+    subject = "Tenant portal access restored" if active else "Tenant portal access suspended"
+    title = "Your tenant portal access has been restored" if active else "Your tenant portal access has been suspended"
+    body = (
+        "Your KATS tenant portal access has been restored. Sign in using your existing password. "
+        if active else
+        "Your KATS tenant portal access has been suspended by property management. "
+        "Please contact your landlord or property manager. "
+    ) + "Reason recorded by property management: " + reason
+
+    room = (db.session.query(Room)
+            .join(Lease, Lease.room_id == Room.id)
+            .filter(Lease.tenant_id == tenant.id, Lease.status == "ACTIVE")
+            .order_by(Lease.start_date.desc(), Lease.id.desc()).first())
+    message = TenantCommunication(
+        subject=subject, body=body, audience="INDIVIDUAL",
+        property_id=room.property_id if room else None,
+        created_by=user.id,
+    )
+    db.session.add(message)
+    db.session.flush()
+    email = (tenant.email or account.email or "").strip().lower() or None
+    db.session.add(TenantCommunicationRecipient(
+        communication_id=message.id, tenant_id=tenant.id,
+        tenant_user_id=account.id, email_address=email,
+        email_status="PENDING" if email else "SKIPPED",
+    ))
+    notify_operational_event(
+        "tenant-account-status:" + account.id + ":" + message.id,
+        "TENANT_ACCOUNT_STATUS", title, body,
+        user_ids=(account.id,), exclude_user_id=user.id,
+    )
+
+    account.is_active = active
+    account.session_version += 1
+    if not active:
+        db.session.query(RefreshSession).filter_by(
+            user_id=account.id, revoked_at=None
+        ).update(
+            {RefreshSession.revoked_at: datetime.now(timezone.utc)},
+            synchronize_session=False,
+        )
+    audit(user, "tenant.account_status", "tenant", tenant.id,
+          account_id=account.id, active=active, reason=reason,
+          communication_id=message.id)
+    db.session.commit()
+    return jsonify(
+        user=serialize(account, "id", "full_name", "email", "role", "is_active"),
+        changed=True,
+        communication=serialize(message, "id", "subject", "created_at"),
+        email_queued=bool(email),
+        message="Tenant account status updated. The notice is queued; email acceptance is not proof of acknowledgement.",
+    )
 
 @api.post("/tenants")
 @roles(*OPERATIONS)
@@ -576,7 +741,16 @@ def invoices():
     query = bounded_search(query, Invoice.invoice_number)
     results = list_page(Invoice, query.order_by(Invoice.created_at.desc(), Invoice.id.desc()))
     fields = ("id", "invoice_number", "lease_id", "tenant_id", "period_start", "period_end", "due_date", "total_ugx", "paid_ugx", "credit_ugx", "status")
-    return jsonify(items=[serialize(inv, *fields) for inv in results.items], total=results.total,
+    tenant_names = {
+        tenant_id: full_name for tenant_id, full_name in db.session.query(
+            Tenant.id, Tenant.full_name
+        ).filter(Tenant.id.in_({inv.tenant_id for inv in results.items})).all()
+    } if results.items else {}
+    items = [
+        {**serialize(inv, *fields), "tenant_name": tenant_names.get(inv.tenant_id)}
+        for inv in results.items
+    ]
+    return jsonify(items=items, total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
 
 @api.post("/invoices")
@@ -603,7 +777,9 @@ def add_invoice(user):
                 return fail("Line quantity must be a positive integer")
             price = ugx(line.get("unit_price_ugx"))
             kind = required_string(line, "charge_type", 40).upper()
-            if kind not in {"RENT","WATER","ELECTRICITY","GARBAGE","PARKING","CLEANING","DAMAGE","LATE_FEE","MISCELLANEOUS"}:
+            if kind not in {"RENT","WATER","ELECTRICITY","GARBAGE","INTERNET",
+                            "SECURITY_DEPOSIT","MAINTENANCE","PARKING","CLEANING",
+                            "DAMAGE","LATE_FEE","MISCELLANEOUS"}:
                 return fail("Unsupported invoice charge type")
             description = required_string(line, "description", 300)
             amount = quantity * price
@@ -639,6 +815,10 @@ def add_invoice(user):
         db.session.add(LedgerEntry(invoice_id=invoice.id, event="INVOICE_ISSUED", amount_ugx=total))
         from .finance.ledger import post_invoice
         post_invoice(invoice, [(kind, amount) for kind, _, _, _, amount in prepared], actor_id=user.id)
+        from .quickbooks import enqueue_invoice
+        enqueue_invoice(invoice)
+        from .efris_gateway import enqueue_efris_invoice
+        enqueue_efris_invoice(invoice, actor_id=user.id)
         audit(user, "invoice.issue", "invoice", invoice.id)
         from .notifications import notify_operational_event
         recipient_id = db.session.query(Tenant.user_id).filter_by(id=lease.tenant_id).scalar()
@@ -667,7 +847,7 @@ def payments():
         abort(403)
     query = bounded_search(query, Payment.reference, Payment.method, Payment.status)
     results = list_page(Payment, query.order_by(Payment.created_at.desc(), Payment.id.desc()))
-    return jsonify(items=[serialize(p, "id", "invoice_id", "amount_ugx", "method", "status", "created_at") for p in results.items], total=results.total,
+    return jsonify(items=[serialize(p, "id", "invoice_id", "amount_ugx", "method", "charge_type", "status", "created_at") for p in results.items], total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
 
 @api.post("/payments/manual")
@@ -683,15 +863,23 @@ def record_manual_payment(user):
     invoice = db.session.query(Invoice).filter_by(id=required_string(obj, "invoice_id")).with_for_update().first()
     if not invoice:
         return fail("Open invoice required")
+    charge_value = obj.get("charge_type")
+    charge_type = str(charge_value).upper() if charge_value else default_payment_reason(invoice.id)
+    if charge_type is None:
+        return fail("Choose the charge type being paid on this mixed invoice")
+    reason_error = validate_payment_reason(invoice.id, charge_type)
+    if reason_error:
+        return fail(reason_error)
     key = required_string(obj, "idempotency_key", 128)
     existing = db.session.query(Payment).filter_by(idempotency_key=key).first()
     if existing:
         intended_amount = ugx(obj.get("amount_ugx"), positive=True)
         if (existing.invoice_id != invoice.id or existing.amount_ugx != intended_amount
-                or existing.method != method or (existing.reference or "").strip() != (reference or "")
+                or existing.method != method or existing.charge_type != charge_type
+                or (existing.reference or "").strip() != (reference or "")
                 or existing.created_by != user.id):
             return fail("Idempotency key already used for a different payment", 409)
-        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx")), 200
+        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx", "charge_type")), 200
     if invoice.status in ("VOID", "PAID", "CREDITED"):
         return fail("Open invoice required")
     amount = ugx(obj.get("amount_ugx"), positive=True)
@@ -706,7 +894,8 @@ def record_manual_payment(user):
         if db.session.query(RentAdvance.id).filter_by(reference=reference.strip()).first():
             return fail("Bank reference already recorded as an advance", 409)
     payment = Payment(invoice_id=invoice.id, amount_ugx=amount, method=method,
-                      reference=reference, idempotency_key=key, created_by=user.id,
+                      charge_type=charge_type, reference=reference,
+                      idempotency_key=key, created_by=user.id,
                       status="PENDING_REVIEW")
     db.session.add(payment)
     try:
@@ -722,7 +911,7 @@ def record_manual_payment(user):
     except IntegrityError:
         db.session.rollback()
         return fail("Duplicate reference or idempotency key", 409)
-    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx")), 201
+    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx", "charge_type")), 201
 
 @api.post("/payments/<payment_id>/approve")
 @roles(*STAFF)
@@ -752,6 +941,10 @@ def approve_payment(user, payment_id):
     post_receipt_journal(payment)
     from .finance.ledger import post_payment
     post_payment(payment, invoice, actor_id=user.id)
+    from .quickbooks import enqueue_payment
+    enqueue_payment(payment)
+    from .efris_gateway import enqueue_efris_payment
+    enqueue_efris_payment(payment, invoice, actor_id=user.id)
     audit(user, "payment.approve", "payment", payment.id)
     from .notifications import notify_operational_event
     recipient_id = db.session.query(Tenant.user_id).filter_by(id=invoice.tenant_id).scalar()
@@ -761,7 +954,7 @@ def approve_payment(user, payment_id):
             "Rent payment verified", "A payment has been verified and applied to your rent account.",
             user_ids=(recipient_id,), exclude_user_id=user.id)
     db.session.commit()
-    return jsonify(payment=serialize(payment, "id", "status"), invoice=serialize(invoice, "id", "status", "paid_ugx"))
+    return jsonify(payment=serialize(payment, "id", "status", "charge_type"), invoice=serialize(invoice, "id", "status", "paid_ugx"))
 
 @api.get("/maintenance")
 @jwt_required()
@@ -917,6 +1110,8 @@ def review_expense(user,expense_id):
     if decision=="APPROVE":
         from .finance.ledger import post_expense
         post_expense(expense, actor_id=user.id)
+        from .quickbooks import enqueue_expense
+        enqueue_expense(expense)
     audit(user,"expense.review","expense",expense.id,decision=decision,reason=reason)
     from .notifications import notify_operational_event
     notify_operational_event(
@@ -1185,19 +1380,28 @@ def caretaker_record_cash(user):
     lease = db.session.get(Lease, invoice.lease_id)
     ensure_assigned(user, lease.room_id)
     amount = ugx(obj.get("amount_ugx"), positive=True)
+    charge_value = obj.get("charge_type")
+    charge_type = str(charge_value).upper() if charge_value else default_payment_reason(invoice.id)
+    if charge_type is None:
+        return fail("Choose the charge type being paid on this mixed invoice")
+    reason_error = validate_payment_reason(invoice.id, charge_type)
+    if reason_error:
+        return fail(reason_error)
     key = required_string(obj, "idempotency_key", 128)
     existing = db.session.query(Payment).filter_by(idempotency_key=key).first()
     if existing:
         if (existing.invoice_id != invoice.id or existing.amount_ugx != amount
-                or existing.method != "CASH" or existing.created_by != user.id):
+                or existing.method != "CASH" or existing.charge_type != charge_type
+                or existing.created_by != user.id):
             return fail("Idempotency key already used for another payment", 409)
-        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx"))
+        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx", "charge_type"))
     if invoice.status in ("PAID", "VOID", "CREDITED"):
         return fail("Open invoice required")
     if amount > invoice.total_ugx - invoice.credit_ugx - invoice.paid_ugx:
         return fail("Cash exceeds outstanding balance")
     payment = Payment(invoice_id=invoice.id, amount_ugx=amount, method="CASH",
-                      status="PENDING_REVIEW", idempotency_key=key, created_by=user.id)
+                      charge_type=charge_type, status="PENDING_REVIEW",
+                      idempotency_key=key, created_by=user.id)
     db.session.add(payment)
     try:
         db.session.flush()
@@ -1212,7 +1416,7 @@ def caretaker_record_cash(user):
     except IntegrityError:
         db.session.rollback()
         return fail("Duplicate cash submission", 409)
-    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx")), 201
+    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx", "charge_type")), 201
 
 
 @api.get("/caretaker/invoices")
@@ -1505,30 +1709,98 @@ def terminate_lease(user, lease_id):
     lease = db.session.query(Lease).filter_by(id=lease_id).with_for_update().first()
     if not lease:
         abort(404)
+    from .communication_models import TenantCommunication, TenantCommunicationRecipient
     if lease.status == "TERMINATED":
-        return jsonify(lease=serialize(lease, "id", "status"))
+        prior_notice = (
+            db.session.get(TenantCommunication, lease.termination_communication_id)
+            if lease.termination_communication_id else None
+        )
+        return jsonify(
+            lease=serialize(lease, "id", "status"),
+            communication=serialize(prior_notice, "id", "subject", "created_at") if prior_notice else None,
+            idempotent=True,
+            warning="This tenancy was already terminated; no second notice was created.",
+        )
     if lease.status != "ACTIVE":
         return fail("Only active leases can be terminated", 409)
-    move_out = db.session.query(Inspection).filter_by(
-        lease_id=lease.id, kind="MOVE_OUT"
-    ).order_by(Inspection.created_at.desc(), Inspection.id.desc()).first()
-    if not move_out:
-        return fail("A move-out inspection is required before termination", 409)
     room = db.session.query(Room).filter_by(id=lease.room_id).with_for_update().first()
+    if not room:
+        abort(404)
+    tenant = db.session.query(Tenant).filter_by(id=lease.tenant_id).with_for_update().first()
+    if not tenant:
+        abort(404)
+
+    # A termination creates a durable tenant-facing notice before access is
+    # revoked. A tenant may have other active tenancies; only disable their
+    # account when this was the final active tenancy.
+    from .communication_models import TenantCommunication, TenantCommunicationRecipient
+    from .notifications import notify_operational_event
+    account = db.session.get(User, tenant.user_id) if tenant.user_id else None
+    email = (tenant.email or (account.email if account else None) or "").strip().lower() or None
+    message = TenantCommunication(
+        subject="Your tenancy has been terminated",
+        body=("Your tenancy has been terminated. Reason: " + reason +
+              ". Please contact your landlord or property manager to discuss next steps."),
+        audience="INDIVIDUAL",
+        property_id=room.property_id,
+        created_by=user.id,
+    )
+    db.session.add(message)
+    db.session.flush()
+    lease.termination_communication_id = message.id
+    recipient = TenantCommunicationRecipient(
+        communication_id=message.id,
+        tenant_id=tenant.id,
+        tenant_user_id=tenant.user_id,
+        email_address=email,
+        email_status="PENDING" if email else "SKIPPED",
+    )
+    db.session.add(recipient)
+
     previous = room.status
     lease.status = "TERMINATED"
     room.status = "CLEANING"
     db.session.add(RoomStateHistory(
         room_id=room.id, old_status=previous, new_status="CLEANING",
-        reason="Lease termination: " + reason, actor_id=user.id
+        reason="Tenancy termination: " + reason, actor_id=user.id
     ))
+
+    active_other = db.session.query(Lease.id).filter(
+        Lease.tenant_id == tenant.id,
+        Lease.status == "ACTIVE",
+        Lease.id != lease.id,
+    ).first()
+    account_revoked = False
+    if account and not active_other and account.is_active:
+        notify_operational_event(
+            "tenancy-terminated:" + lease.id,
+            "TENANCY_TERMINATED",
+            message.subject,
+            message.body,
+            user_ids=(account.id,),
+            exclude_user_id=user.id,
+        )
+        account.is_active = False
+        account.session_version += 1
+        db.session.query(RefreshSession).filter_by(
+            user_id=account.id, revoked_at=None
+        ).update(
+            {RefreshSession.revoked_at: datetime.now(timezone.utc)},
+            synchronize_session=False,
+        )
+        account_revoked = True
     audit(user, "lease.terminate", "lease", lease.id,
-          reason=reason, move_out_inspection_id=move_out.id)
+          reason=reason, communication_id=message.id,
+          account_access_revoked=account_revoked,
+          move_out_inspection="Not required by the current client workflow")
     db.session.commit()
     return jsonify(
         lease=serialize(lease, "id", "status"),
         room=serialize(room, "id", "status"),
-        warning="Deposit settlement and any outstanding balance require separate approval."
+        account_access_revoked=account_revoked,
+        communication=serialize(message, "id", "subject", "created_at"),
+        email_queued=bool(email),
+        warning="Notice queued for delivery; queued email is not proof of delivery. Deposit settlement and outstanding balances require separate approval."
     )
 
 

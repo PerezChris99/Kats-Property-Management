@@ -47,13 +47,16 @@ def test_notifications_are_idempotent_and_private(app):
     db.session.add(inv)
     db.session.commit()
     first=rent_reminder_run(date(2026,11,9))
-    assert first["notified"] == 1
+    assert first["notified"] == 2  # IN_APP plus the separate EMAIL outbox
     second=rent_reminder_run(date(2026,11,9))
     assert second["notified"] == 0
-    assert db.session.query(Notification).count() == 1
+    assert db.session.query(Notification).count() == 2
+    assert db.session.query(Notification).filter_by(channel="IN_APP").count() == 1
+    assert db.session.query(Notification).filter_by(channel="EMAIL").count() == 1
     account=auth_client(app,user)
     messages=account.get("/api/v1/notifications")
     assert messages.status_code == 200 and messages.json["total"] == 1
+    assert messages.json["items"][0]["channel"] == "IN_APP"
     note_id=messages.json["items"][0]["id"]
     stranger=auth_client(app,other)
     assert stranger.get("/api/v1/notifications").json["total"] == 0

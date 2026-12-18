@@ -68,6 +68,10 @@ def verify_and_post(payment_id):
             post_receipt_journal(payment)
             from .finance.ledger import post_payment
             post_payment(payment, invoice)
+            from .quickbooks import enqueue_payment
+            enqueue_payment(payment)
+            from .efris_gateway import enqueue_efris_payment
+            enqueue_efris_payment(payment, invoice)
             db.session.add(AuditLog(actor_id=system_actor().id, action="provider.payment_verified",
                                     target_type="payment", target_id=payment.id,
                                     details={"provider":attempt.provider,

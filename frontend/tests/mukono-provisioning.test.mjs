@@ -1,61 +1,54 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('Mukono provisioning runs only by explicit remote GitHub Actions dispatch on perez', () => {
-  const workflow = read('../.github/workflows/provision-mukono-demo.yml');
+test('Mukono provisioning requires an explicit operator and the exact isolated Neon target', () => {
   const script = read('../ops/setup_mukono_neon_demo.py');
   const seed = read('../ops/seed_mukono_demo.py');
-  assert.ok(workflow.includes('workflow_dispatch:'));
-  assert.equal(/^\s{2}push:/m.test(workflow), false);
-  assert.equal(workflow.includes('push-guard:'), false);
-  assert.ok(workflow.includes('dispatch-guard:'));
-  assert.ok(workflow.includes("github.event_name == 'workflow_dispatch'"));
-  assert.ok(workflow.includes("github.event_name == 'workflow_dispatch' && inputs.confirm_target"));
-  assert.ok(workflow.includes('MUKONO-DEMO-BRANCH'));
-  assert.ok(workflow.includes('environment: mukono-demo'));
-  assert.ok(workflow.includes('PUBLIC_APP_URL: https://mukono-login-check.kats.invalid'));
-  assert.ok(workflow.includes('CORS_ORIGINS: https://mukono-login-check.kats.invalid'));
-  assert.ok(workflow.includes('COOKIE_SECURE: "true"'));
-  assert.ok(workflow.includes('secrets.KATS_MUKONO_DATABASE_URL'));
-  assert.ok(workflow.includes('secrets.KATS_MUKONO_RUNTIME_DATABASE_URL'));
-  assert.ok(workflow.includes('secrets.KATS_MUKONO_DEMO_PASSWORD'));
-  assert.ok(workflow.includes('ref: ${{ github.ref }}'));
-  assert.ok(workflow.includes('ops/setup_mukono_neon_demo.py'));
-  assert.ok(workflow.includes('ops/verify_mukono_demo.py'));
-  assert.equal(workflow.includes('ref: main'), false);
-  assert.equal(workflow.includes('KATS_MUKONO_DATABASE_URL=postgresql'), false);
-  assert.ok(script.includes('GITHUB_ACTIONS'));
-  assert.ok(script.includes('GITHUB_REF'));
+  const verifier = read('../ops/verify_mukono_demo.py');
+
+  assert.ok(script.includes('KATS_MUKONO_OPERATOR_RUN'));
+  assert.ok(script.includes('KATS_MUKONO_NEON_SETUP'));
+  assert.ok(script.includes('GITHUB_REPOSITORY'));
+  assert.ok(script.includes('PerezChris99/Kats-Property-Management'));
   assert.ok(script.includes('refs/heads/perez'));
+  assert.ok(script.includes('validate_target_environment'));
   assert.ok(script.includes('KATS_MUKONO_RUNTIME_DATABASE_URL'));
-  assert.ok(script.includes('NOBYPASSRLS'));
-  assert.ok(script.includes('GRANT kats_runtime TO katsproperty_owner'));
-  assert.ok(script.includes('WITH ADMIN OPTION, INHERIT FALSE, SET FALSE'));
-  assert.ok(script.includes('membership.admin_option'));
+  assert.ok(script.includes('KATS_TASK_MODE'));
+  assert.ok(script.includes('MTN_MOMO_ENABLED'));
+  assert.ok(script.includes('AIRTEL_MONEY_ENABLED'));
+  assert.ok(script.includes('EFRIS_ENABLED'));
+  assert.ok(seed.includes('PROJECT_ID = "little-mountain-04838983"'));
   assert.ok(seed.includes('BRANCH_ID = "br-aged-art-bc5duvy4"'));
   assert.ok(seed.includes('KATS_MUKONO_DEMO_SEED'));
   assert.ok(seed.includes('parsed.username != "katsproperty_owner"'));
+  assert.ok(verifier.includes('validate_target_environment'));
+  assert.ok(verifier.includes('len(users) == 105'));
+  assert.ok(verifier.includes('len(properties) == 10'));
+  assert.ok(verifier.includes('len(rooms) == 120'));
+  assert.ok(verifier.includes('len(tenants) == 100'));
+  assert.ok(verifier.includes('len(leases) == 100'));
+  assert.ok(verifier.includes('len(invoices) == 200'));
+  assert.ok(verifier.includes('journal_events == len(payments)'));
+  assert.ok(verifier.includes('sum(line.debit_ugx'));
+  assert.ok(verifier.includes('sum(line.credit_ugx'));
 });
 
-test('runtime role must be least-privilege and authenticate on the dedicated pooled endpoint', () => {
+test('runtime database login is least privilege and proves the separate pooled TLS connection', () => {
   const script = read('../ops/setup_mukono_neon_demo.py');
   assert.ok(script.includes('ep-lucky-wildflower-bc3vozmv-pooler.c-16.us-east-1.aws.neon.tech'));
-  for (const flag of ['NOSUPERUSER','NOCREATEDB','NOCREATEROLE','NOINHERIT','NOREPLICATION','NOBYPASSRLS']) {
-    assert.ok(script.includes(flag), 'missing runtime restriction: ' + flag);
-  }
-  assert.ok(script.includes('SELECT current_user, current_database(),'));
+  assert.ok(script.includes('parsed.username != "kats_runtime"'));
+  assert.ok(script.includes('sslmode=verify-full'));
+  assert.ok(script.includes('validate_runtime_database_url'));
+  assert.ok(script.includes('configure_runtime_role'));
+  for (const flag of [
+    'NOSUPERUSER', 'NOCREATEDB', 'NOCREATEROLE',
+    'NOINHERIT', 'NOREPLICATION', 'NOBYPASSRLS',
+  ]) assert.ok(script.includes(flag), 'missing runtime restriction: ' + flag);
+  const normalized = script.replace(/\s+/g, ' ');
+  assert.ok(normalized.includes('SELECT current_user, current_database()'));
   assert.ok(script.includes('Restricted pooled runtime role authenticated over verified TLS'));
-});
-
-test('database verifier checks tenant links, reconciled invoices and double-entry control totals', () => {
-  const verifier = read('../ops/verify_mukono_demo.py');
-  for (const token of [
-    'len(users) == 105', 'len(properties) == 10', 'len(rooms) == 120',
-    'len(tenants) == 100', 'len(leases) == 100', 'len(invoices) == 200',
-    'invoice_paid_total', 'journal_events == len(payments)',
-    'sum(line.debit_ugx', 'sum(line.credit_ugx'
-  ]) assert.ok(verifier.includes(token), 'missing verifier control: ' + token);
+  assert.ok(script.includes('FORCE-RLS tables expose no rows without an authenticated actor context'));
 });

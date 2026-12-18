@@ -18,6 +18,9 @@ class User(db.Model):
     role = db.Column(db.String(30), nullable=False, default="TENANT")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     session_version = db.Column(db.Integer, nullable=False, default=0)
+    profile_photo_document_id = db.Column(
+        db.String(36), db.ForeignKey("documents.id", ondelete="SET NULL")
+    )
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 class Property(db.Model):
@@ -26,7 +29,11 @@ class Property(db.Model):
     name = db.Column(db.String(200), nullable=False)
     address = db.Column(db.String(400), nullable=False)
     district = db.Column(db.String(120), nullable=False, default="Kampala")
+    property_type = db.Column(db.String(20), nullable=False, default="RESIDENTIAL")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    __table_args__ = (
+        CheckConstraint("property_type IN ('RESIDENTIAL','COMMERCIAL')", name="ck_property_type"),
+    )
 
 class Room(db.Model):
     __tablename__ = "rooms"
@@ -72,6 +79,9 @@ class Lease(db.Model):
     deposit_ugx = db.Column(db.BigInteger, nullable=False, default=0)
     due_day = db.Column(db.Integer, nullable=False, default=1)
     status = db.Column(db.String(30), nullable=False, default="ACTIVE")
+    termination_communication_id = db.Column(
+        db.String(36), db.ForeignKey("tenant_communications.id", ondelete="SET NULL")
+    )
     __table_args__ = (
         CheckConstraint("end_date > start_date", name="ck_lease_dates"),
         CheckConstraint("rent_ugx >= 0 AND deposit_ugx >= 0 AND due_day BETWEEN 1 AND 28", name="ck_lease_terms"),
@@ -125,6 +135,7 @@ class Payment(db.Model):
     invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
     amount_ugx = db.Column(db.BigInteger, nullable=False)
     method = db.Column(db.String(25), nullable=False)
+    charge_type = db.Column(db.String(40), nullable=False, default="UNALLOCATED")
     status = db.Column(db.String(30), nullable=False, default="PENDING_REVIEW")
     reference = db.Column(db.String(160), unique=True, nullable=True)
     idempotency_key = db.Column(db.String(128), nullable=False, unique=True)
@@ -133,7 +144,14 @@ class Payment(db.Model):
     settled_at = db.Column(db.DateTime(timezone=True))
     reversed_at = db.Column(db.DateTime(timezone=True))
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
-    __table_args__ = (CheckConstraint("amount_ugx > 0", name="ck_payment_positive"),)
+    __table_args__ = (
+        CheckConstraint("amount_ugx > 0", name="ck_payment_positive"),
+        CheckConstraint(
+            "charge_type IN ('UNALLOCATED','RENT','WATER','ELECTRICITY','GARBAGE','INTERNET',"
+            "'SECURITY_DEPOSIT','MAINTENANCE','PARKING','CLEANING','DAMAGE','LATE_FEE','MISCELLANEOUS')",
+            name="ck_payment_charge_type",
+        ),
+    )
 
 class LedgerEntry(db.Model):
     __tablename__ = "ledger_entries"

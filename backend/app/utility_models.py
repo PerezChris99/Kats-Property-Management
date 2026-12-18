@@ -37,3 +37,31 @@ class UtilityReading(db.Model):
         CheckConstraint("charge_ugx >= 0 AND tariff_ugx_per_unit > 0", name="ck_utility_charge"),
         db.Index("ix_utility_readings_meter_date", "meter_id", "observed_on"),
     )
+
+
+
+class TenancyUtilityCharge(db.Model):
+    __tablename__ = "tenancy_utility_charges"
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    lease_id = db.Column(db.String(36), db.ForeignKey("leases.id", ondelete="RESTRICT"),
+                          nullable=False, index=True)
+    charge_type = db.Column(db.String(20), nullable=False)
+    description = db.Column(db.String(250), nullable=False)
+    amount_ugx = db.Column(db.BigInteger, nullable=False)
+    effective_from = db.Column(db.Date, nullable=False)
+    effective_to = db.Column(db.Date)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.String(36), db.ForeignKey("users.id", ondelete="RESTRICT"),
+                            nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow,
+                           onupdate=utcnow)
+    __table_args__ = (
+        CheckConstraint("charge_type IN ('GARBAGE','INTERNET')",
+                        name="ck_tenancy_utility_charge_type"),
+        CheckConstraint("amount_ugx > 0", name="ck_tenancy_utility_amount"),
+        CheckConstraint("effective_to IS NULL OR effective_to >= effective_from",
+                        name="ck_tenancy_utility_dates"),
+        db.Index("ix_tenancy_utility_effective", "lease_id", "is_active",
+                 "effective_from", "effective_to"),
+    )

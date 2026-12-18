@@ -19,10 +19,13 @@ test('landlord and tenant navigation uses compact grouped links, preserving orig
   assert.ok(nav.includes("role === 'TENANT' ? TENANT_GROUPS : COMPACT_GROUPS"));
   assert.ok(app.includes('<WorkspaceSectionTabs pages={nav} active={page} role={user.role}/>'));
   assert.ok(app.includes('viewResource && nav.includes(page)'));
-  for(const key of ['properties','buildings','floors','rooms','tenants','leases','invoices',
+  for(const key of ['properties','buildings','rooms','tenants','leases','invoices',
     'payments','maintenance','work-orders','reports','security','notifications']){
     assert.ok(nav.includes("'"+key+"'"),key);
   }
+  const propertyGroup = nav.match(/title: 'Properties'[^\n]*pages: \[([^\]]+)\]/)?.[1] || '';
+  assert.ok(propertyGroup.includes("'buildings'"), 'legacy building records remain under Properties');
+  assert.equal(propertyGroup.includes("'floors'"), false, 'floors are not a required navigation workflow');
 });
 
 test('compact sidebar has no normal overflow and tabs are responsive',()=>{

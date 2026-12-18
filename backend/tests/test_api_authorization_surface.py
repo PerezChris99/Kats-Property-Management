@@ -6,6 +6,7 @@ PUBLIC={
  ("POST","/api/v1/auth/demo-sign-in"),
  ("GET","/api/v1/public/landing-content"),
  ("GET","/api/v1/public/legal/<slug>"),
+ ("GET","/api/v1/quickbooks/callback"),  # single-use state-protected Intuit OAuth callback
  ("POST","/api/v1/auth/login"),
  ("POST","/api/v1/auth/register"),
  ("POST","/api/v1/auth/recover"),

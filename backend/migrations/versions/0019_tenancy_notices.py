@@ -23,12 +23,17 @@ def upgrade():
         sa.CheckConstraint("proposed_rent_ugx IS NULL OR proposed_rent_ugx > 0",name="ck_notice_rent"))
     op.create_index("ix_tenancy_notices_lease_id","tenancy_notices",["lease_id"])
     op.create_index("ix_tenancy_notices_created_at","tenancy_notices",["created_at"])
-    op.add_column("lease_amendments",sa.Column("rent_notice_id",sa.String(36),nullable=True))
-    op.create_foreign_key("fk_amendment_notice","lease_amendments","tenancy_notices",["rent_notice_id"],["id"],ondelete="RESTRICT")
+    with op.batch_alter_table("lease_amendments") as batch:
+        batch.add_column(sa.Column("rent_notice_id",sa.String(36),nullable=True))
+        batch.create_foreign_key(
+            "fk_amendment_notice", "tenancy_notices",
+            ["rent_notice_id"], ["id"], ondelete="RESTRICT",
+        )
 
 def downgrade():
-    op.drop_constraint("fk_amendment_notice","lease_amendments",type_="foreignkey")
-    op.drop_column("lease_amendments","rent_notice_id")
+    with op.batch_alter_table("lease_amendments") as batch:
+        batch.drop_constraint("fk_amendment_notice", type_="foreignkey")
+        batch.drop_column("rent_notice_id")
     op.drop_index("ix_tenancy_notices_created_at",table_name="tenancy_notices")
     op.drop_index("ix_tenancy_notices_lease_id",table_name="tenancy_notices")
     op.drop_table("tenancy_notices")
