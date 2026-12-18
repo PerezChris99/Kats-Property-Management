@@ -100,7 +100,10 @@ def upgrade():
                 current_setting('kats.actor_role', true) IN ('OWNER','SUPER_ADMIN','SERVICE')
             )
         """)
-        for table in ("quickbooks_connections", "quickbooks_object_maps", "quickbooks_sync_events"):
+        # The encrypted company/token table is restricted to the connection
+        # managers. Managers may create outbox events through normal invoicing
+        # and payment review, but cannot read or manage the QBO connection.
+        for table in ("quickbooks_connections",):
             op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
             op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
             op.execute(f"""
@@ -111,6 +114,21 @@ def upgrade():
                 ) WITH CHECK (
                     current_setting('kats.actor_role', true) IN
                     ('OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
+                )
+            """)
+        # Managers create sync intents as part of normal financial operations.
+        # Read APIs for sync history remain limited to Owner/Accountant/Admin.
+        for table in ("quickbooks_object_maps", "quickbooks_sync_events"):
+            op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+            op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+            op.execute(f"""
+                CREATE POLICY {table}_staff_service ON {table}
+                FOR ALL USING (
+                    current_setting('kats.actor_role', true) IN
+                    ('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
+                ) WITH CHECK (
+                    current_setting('kats.actor_role', true) IN
+                    ('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
                 )
             """)
 

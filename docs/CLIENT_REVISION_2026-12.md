@@ -86,7 +86,7 @@ The client revision is implemented on `feat/client-operations-revision` as an ad
 ## External services and deployment prerequisites
 
 These must be configured and verified before promising a live operational rollout:
-- Run Alembic migrations through revision `0046_document_profile_rls` against the production Neon database after a verified backup and migration rehearsal.
+- Run Alembic migrations through revision `0047_termination_notice_link` against a production-like Neon clone after a verified backup and migration rehearsal. The production database has not been upgraded by this PR.
 - Run the existing Celery worker and Celery Beat on a trusted external worker platform. Vercel web hosting alone does not run scheduled jobs.
 - Configure SMTP for tenant invitations, notices and rent/tenancy reminders. The UI distinguishes SMTP acceptance from tenant acknowledgement.
 - Supply a business-controlled WhatsApp helpdesk number as `VITE_SUPPORT_WHATSAPP` at build time.
@@ -95,4 +95,4 @@ These must be configured and verified before promising a live operational rollou
 - Confirm bank/mobile-money provider credentials, callbacks and reconciliation settings for actual payment settlement.
 - Complete role-based browser UAT, migration rehearsal, Python tests, frontend checks and provider sandbox tests before merging to production.
 
-The code change set does **not** claim these external services have been activated. In particular, payment-linked EFRIS fiscal receipts are not available from the present invoice-only adapter; only invoice fiscalization intents are automatically queued.
+The code change set does **not** claim these external services have been activated. Invoice fiscalization intents are automatically queued, and a payment-receipt intent is queued only after the payment is reconciled and has a settlement timestamp. The installed branch still lacks a taxpayer-authorized URA adapter with a working payment-receipt method; those intents must remain pending/retryable until URA accepts them.

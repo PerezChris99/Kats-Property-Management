@@ -75,13 +75,19 @@ def test_quickbooks_oauth_tokens_and_sync_records_are_forced_under_postgres_rls(
     from pathlib import Path
     migration = (Path(__file__).resolve().parents[1]
                  / "migrations" / "versions" / "0043_quickbooks_sync.py").read_text()
-    for table in (
-        "quickbooks_oauth_states",
-        "quickbooks_connections",
-        "quickbooks_object_maps",
-        "quickbooks_sync_events",
+    # OAuth state has its own strict one-time callback policy.
+    for statement in (
+        "ALTER TABLE quickbooks_oauth_states ENABLE ROW LEVEL SECURITY",
+        "ALTER TABLE quickbooks_oauth_states FORCE ROW LEVEL SECURITY",
     ):
-        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in migration
-        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in migration
-    assert "'OWNER','SUPER_ADMIN','SERVICE'" in migration
-    assert "'OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE'" in migration
+        assert statement in migration
+    # Connections are restricted to users allowed to link/manage a company.
+    assert 'for table in ("quickbooks_connections",)' in migration
+    # Managers may create outbox entries via billing/payment routes, but the
+    # public API does not grant them the QuickBooks sync-history endpoints.
+    assert 'for table in ("quickbooks_object_maps", "quickbooks_sync_events")' in migration
+    assert "ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in migration
+    assert "ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in migration
+    assert "('OWNER','SUPER_ADMIN','SERVICE')" in migration
+    assert "('OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE')" in migration
+    assert "('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')" in migration
