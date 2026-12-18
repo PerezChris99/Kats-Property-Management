@@ -135,6 +135,7 @@ class Payment(db.Model):
     invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
     amount_ugx = db.Column(db.BigInteger, nullable=False)
     method = db.Column(db.String(25), nullable=False)
+    charge_type = db.Column(db.String(40), nullable=False, default="UNALLOCATED")
     status = db.Column(db.String(30), nullable=False, default="PENDING_REVIEW")
     reference = db.Column(db.String(160), unique=True, nullable=True)
     idempotency_key = db.Column(db.String(128), nullable=False, unique=True)
@@ -143,7 +144,14 @@ class Payment(db.Model):
     settled_at = db.Column(db.DateTime(timezone=True))
     reversed_at = db.Column(db.DateTime(timezone=True))
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
-    __table_args__ = (CheckConstraint("amount_ugx > 0", name="ck_payment_positive"),)
+    __table_args__ = (
+        CheckConstraint("amount_ugx > 0", name="ck_payment_positive"),
+        CheckConstraint(
+            "charge_type IN ('UNALLOCATED','RENT','WATER','ELECTRICITY','GARBAGE','INTERNET',"
+            "'SECURITY_DEPOSIT','MAINTENANCE','PARKING','CLEANING','DAMAGE','LATE_FEE','MISCELLANEOUS')",
+            name="ck_payment_charge_type",
+        ),
+    )
 
 class LedgerEntry(db.Model):
     __tablename__ = "ledger_entries"

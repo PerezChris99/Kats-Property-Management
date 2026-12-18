@@ -361,7 +361,8 @@ def _create_payment(connection, payment, event):
             "Amount": payment.amount_ugx,
             "LinkedTxn": [{"TxnId": invoice_map.qbo_id, "TxnType": "Invoice"}],
         }],
-        "PrivateNote": "KATS verified payment " + payment.id,
+        "PrivateNote": "KATS verified " + payment.charge_type.replace("_", " ").lower()
+            + " payment " + payment.id,
     }
     response = _qbo_call(
         connection, "POST", "payment", body=payload, event_key=event.event_key,

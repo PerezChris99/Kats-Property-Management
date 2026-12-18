@@ -90,6 +90,7 @@ def enqueue_efris_payment(payment, invoice=None, actor_id=None):
             "payment_id": payment.id,
             "payment_amount_ugx": payment.amount_ugx,
             "payment_method": payment.method,
+            "payment_reason": payment.charge_type,
             "settled_at": payment.settled_at.isoformat(),
         },
     )

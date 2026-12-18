@@ -17,6 +17,7 @@ from argon2.exceptions import VerifyMismatchError, VerificationError
 from sqlalchemy import func, case, or_, and_
 from sqlalchemy.exc import IntegrityError
 from .extensions import db, limiter
+from .payment_reasons import PAYMENT_REASON_TYPES, validate_payment_reason
 from .models import (
     User, RefreshSession, Permission, Role, RolePermission, Property, Building, Floor, Room, RoomStateHistory, Tenant, Lease,
     Invoice, InvoiceLine, CreditNote, Payment, LedgerEntry, MaintenanceRequest, Expense, ExpenseEvent, AuditLog, CaretakerAssignment, Inspection
@@ -845,7 +846,7 @@ def payments():
         abort(403)
     query = bounded_search(query, Payment.reference, Payment.method, Payment.status)
     results = list_page(Payment, query.order_by(Payment.created_at.desc(), Payment.id.desc()))
-    return jsonify(items=[serialize(p, "id", "invoice_id", "amount_ugx", "method", "status", "created_at") for p in results.items], total=results.total,
+    return jsonify(items=[serialize(p, "id", "invoice_id", "amount_ugx", "method", "charge_type", "status", "created_at") for p in results.items], total=results.total,
                    next_cursor=getattr(results, "next_cursor", None))
 
 @api.post("/payments/manual")
@@ -861,15 +862,20 @@ def record_manual_payment(user):
     invoice = db.session.query(Invoice).filter_by(id=required_string(obj, "invoice_id")).with_for_update().first()
     if not invoice:
         return fail("Open invoice required")
+    charge_type = str(obj.get("charge_type", "UNALLOCATED")).upper()
+    reason_error = validate_payment_reason(invoice.id, charge_type)
+    if reason_error:
+        return fail(reason_error)
     key = required_string(obj, "idempotency_key", 128)
     existing = db.session.query(Payment).filter_by(idempotency_key=key).first()
     if existing:
         intended_amount = ugx(obj.get("amount_ugx"), positive=True)
         if (existing.invoice_id != invoice.id or existing.amount_ugx != intended_amount
-                or existing.method != method or (existing.reference or "").strip() != (reference or "")
+                or existing.method != method or existing.charge_type != charge_type
+                or (existing.reference or "").strip() != (reference or "")
                 or existing.created_by != user.id):
             return fail("Idempotency key already used for a different payment", 409)
-        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx")), 200
+        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx", "charge_type")), 200
     if invoice.status in ("VOID", "PAID", "CREDITED"):
         return fail("Open invoice required")
     amount = ugx(obj.get("amount_ugx"), positive=True)
@@ -884,7 +890,8 @@ def record_manual_payment(user):
         if db.session.query(RentAdvance.id).filter_by(reference=reference.strip()).first():
             return fail("Bank reference already recorded as an advance", 409)
     payment = Payment(invoice_id=invoice.id, amount_ugx=amount, method=method,
-                      reference=reference, idempotency_key=key, created_by=user.id,
+                      charge_type=charge_type, reference=reference,
+                      idempotency_key=key, created_by=user.id,
                       status="PENDING_REVIEW")
     db.session.add(payment)
     try:
@@ -900,7 +907,7 @@ def record_manual_payment(user):
     except IntegrityError:
         db.session.rollback()
         return fail("Duplicate reference or idempotency key", 409)
-    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx")), 201
+    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx", "charge_type")), 201
 
 @api.post("/payments/<payment_id>/approve")
 @roles(*STAFF)
@@ -943,7 +950,7 @@ def approve_payment(user, payment_id):
             "Rent payment verified", "A payment has been verified and applied to your rent account.",
             user_ids=(recipient_id,), exclude_user_id=user.id)
     db.session.commit()
-    return jsonify(payment=serialize(payment, "id", "status"), invoice=serialize(invoice, "id", "status", "paid_ugx"))
+    return jsonify(payment=serialize(payment, "id", "status", "charge_type"), invoice=serialize(invoice, "id", "status", "paid_ugx"))
 
 @api.get("/maintenance")
 @jwt_required()
@@ -1369,19 +1376,25 @@ def caretaker_record_cash(user):
     lease = db.session.get(Lease, invoice.lease_id)
     ensure_assigned(user, lease.room_id)
     amount = ugx(obj.get("amount_ugx"), positive=True)
+    charge_type = str(obj.get("charge_type", "UNALLOCATED")).upper()
+    reason_error = validate_payment_reason(invoice.id, charge_type)
+    if reason_error:
+        return fail(reason_error)
     key = required_string(obj, "idempotency_key", 128)
     existing = db.session.query(Payment).filter_by(idempotency_key=key).first()
     if existing:
         if (existing.invoice_id != invoice.id or existing.amount_ugx != amount
-                or existing.method != "CASH" or existing.created_by != user.id):
+                or existing.method != "CASH" or existing.charge_type != charge_type
+                or existing.created_by != user.id):
             return fail("Idempotency key already used for another payment", 409)
-        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx"))
+        return jsonify(payment=serialize(existing, "id", "status", "amount_ugx", "charge_type"))
     if invoice.status in ("PAID", "VOID", "CREDITED"):
         return fail("Open invoice required")
     if amount > invoice.total_ugx - invoice.credit_ugx - invoice.paid_ugx:
         return fail("Cash exceeds outstanding balance")
     payment = Payment(invoice_id=invoice.id, amount_ugx=amount, method="CASH",
-                      status="PENDING_REVIEW", idempotency_key=key, created_by=user.id)
+                      charge_type=charge_type, status="PENDING_REVIEW",
+                      idempotency_key=key, created_by=user.id)
     db.session.add(payment)
     try:
         db.session.flush()
@@ -1396,7 +1409,7 @@ def caretaker_record_cash(user):
     except IntegrityError:
         db.session.rollback()
         return fail("Duplicate cash submission", 409)
-    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx")), 201
+    return jsonify(payment=serialize(payment, "id", "status", "amount_ugx", "charge_type")), 201
 
 
 @api.get("/caretaker/invoices")
