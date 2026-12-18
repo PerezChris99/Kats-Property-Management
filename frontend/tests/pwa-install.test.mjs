@@ -26,9 +26,13 @@ test('browser tab never treats a historical install event as proof that the PWA 
   assert.ok(component.includes('Do not persist an "installed" flag'));
   assert.ok(component.includes('const [installed, setInstalled] = useState(isStandalone)'));
   assert.ok(component.includes('setJustInstalled(true)'));
-  assert.ok(component.includes("window.addEventListener('focus', updateDisplayMode)"));
-  assert.ok(component.includes("document.addEventListener('visibilitychange', updateDisplayMode)"));
-  assert.ok(component.includes('const runningStandalone = isStandalone()'));
+  assert.ok(component.includes('const updateDisplayMode = () => setInstalled(isStandalone())'));
+  assert.ok(component.includes('const onFocus = () => {'));
+  assert.ok(component.includes("window.addEventListener('focus', onFocus)"));
+  assert.ok(component.includes("document.addEventListener('visibilitychange', onVisibilityChange)"));
+  assert.ok(component.includes('if (!document.hidden) onFocus()'));
+  assert.ok(component.includes('standaloneMedia.addEventListener?.(\'change\', updateDisplayMode)'));
+  assert.ok(component.includes('minimalMedia.addEventListener?.(\'change\', updateDisplayMode)'));
   assert.equal(component.includes('localStorage'), false);
   assert.equal(component.includes('INSTALL_FLAG'), false);
   assert.equal(component.includes('setInstalled(true)'), false);
