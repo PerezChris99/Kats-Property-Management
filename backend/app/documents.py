@@ -18,7 +18,7 @@ documents_api = Blueprint("documents", __name__)
 from .malware_scan import scan_bytes, file_magic_matches, ScanUnavailable
 # All API blueprints now receive one common authenticated PostgreSQL RLS scope.
 ALLOWED_MIMES = {"application/pdf", "image/jpeg", "image/png", "image/webp"}
-ALLOWED_CATEGORIES = {"LEASE", "ID", "RECEIPT", "INSPECTION", "PAYMENT_PROOF", "ROOM_PHOTO", "WORK_ORDER_QUOTE"}
+ALLOWED_CATEGORIES = {"LEASE", "ID", "RECEIPT", "INSPECTION", "PAYMENT_PROOF", "ROOM_PHOTO", "WORK_ORDER_QUOTE", "PROFILE_PHOTO"}
 MAX_BYTES = 8 * 1024 * 1024
 STAFF = {"OWNER", "MANAGER", "ACCOUNTANT", "SUPER_ADMIN"}
 
@@ -32,6 +32,8 @@ def storage():
                         region_name=os.getenv("S3_REGION", "auto")), bucket
 
 def can_access(user, doc):
+    if doc.category == "PROFILE_PHOTO":
+        return doc.owner_user_id == user.id
     if user.role in STAFF:
         return True
     if user.role == "TENANT":
@@ -74,7 +76,12 @@ def presign_upload():
         room = db.session.get(Room, room_id)
         if not room:
             abort(404)
-    if user.role == "TENANT":
+    if category == "PROFILE_PHOTO":
+        if lease_id or room_id or size > 2 * 1024 * 1024 or not mime.startswith("image/"):
+            return fail("Profile photos must be JPG, PNG, or WebP images no larger than 2 MB")
+        if user.role not in {"OWNER", "MANAGER", "ACCOUNTANT", "SUPER_ADMIN", "TENANT", "CARETAKER"}:
+            abort(403)
+    elif user.role == "TENANT":
         linked = db.session.query(Tenant.id).filter_by(user_id=user.id).scalar()
         if linked is None or lease_id is None or tenant_id != linked:
             abort(403)
@@ -159,6 +166,38 @@ def complete_document(doc_id):
     if verdict != "CLEAN":
         return fail("Document rejected by security inspection", 409)
     return jsonify(document=serialize(doc, "id", "status"))
+
+
+
+@documents_api.get("/me/profile-photo")
+@jwt_required()
+def get_profile_photo():
+    user = current_user()
+    document_id = user.profile_photo_document_id
+    if not document_id:
+        return jsonify(document=None)
+    doc = db.session.get(Document, document_id)
+    if (not doc or doc.owner_user_id != user.id or doc.category != "PROFILE_PHOTO"
+            or doc.status != "UPLOADED" or not doc.scan_completed_at):
+        return jsonify(document=None)
+    return jsonify(document=serialize(doc, "id", "filename", "mime_type", "status"))
+
+
+@documents_api.post("/me/profile-photo")
+@jwt_required()
+def set_profile_photo():
+    user = current_user()
+    obj = data()
+    doc = db.session.get(Document, required_string(obj, "document_id"))
+    if (not doc or doc.owner_user_id != user.id or doc.category != "PROFILE_PHOTO"
+            or doc.status != "UPLOADED" or not doc.scan_completed_at
+            or doc.mime_type not in ("image/jpeg", "image/png", "image/webp")
+            or not doc.size_bytes or doc.size_bytes > 2 * 1024 * 1024):
+        return fail("Select a verified private profile image no larger than 2 MB", 409)
+    user.profile_photo_document_id = doc.id
+    audit(user, "profile.photo_updated", "user", user.id, document_id=doc.id)
+    db.session.commit()
+    return jsonify(document=serialize(doc, "id", "filename", "mime_type", "status"))
 
 @documents_api.get("/documents")
 @jwt_required()

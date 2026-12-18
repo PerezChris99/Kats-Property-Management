@@ -18,6 +18,9 @@ class User(db.Model):
     role = db.Column(db.String(30), nullable=False, default="TENANT")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     session_version = db.Column(db.Integer, nullable=False, default=0)
+    profile_photo_document_id = db.Column(
+        db.String(36), db.ForeignKey("documents.id", ondelete="SET NULL")
+    )
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 class Property(db.Model):
