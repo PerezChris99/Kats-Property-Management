@@ -24,11 +24,18 @@ def upgrade():
         sa.UniqueConstraint("building_id","level",name="uq_building_floor_level"),
         sa.CheckConstraint("level BETWEEN -10 AND 300",name="ck_floor_level"))
     op.create_index("ix_floors_building_id","floors",["building_id"])
-    op.add_column("rooms",sa.Column("floor_id",sa.String(36),sa.ForeignKey("floors.id",ondelete="RESTRICT"),nullable=True))
-    op.create_index("ix_rooms_floor_id","rooms",["floor_id"])
+    # SQLite does not support adding a column together with a FOREIGN KEY via
+    # ALTER TABLE. Batch mode rebuilds the table while preserving its data.
+    with op.batch_alter_table("rooms") as batch:
+        batch.add_column(sa.Column(
+            "floor_id", sa.String(36),
+            sa.ForeignKey("floors.id", ondelete="RESTRICT"), nullable=True,
+        ))
+    op.create_index("ix_rooms_floor_id", "rooms", ["floor_id"])
 
 def downgrade():
     op.drop_index("ix_rooms_floor_id",table_name="rooms")
-    op.drop_column("rooms","floor_id")
+    with op.batch_alter_table("rooms") as batch:
+        batch.drop_column("floor_id")
     op.drop_table("floors")
     op.drop_table("buildings")
