@@ -64,3 +64,23 @@ test('PWA remains a standalone app with privacy-safe offline shell', () => {
   assert.ok(worker.includes("url.pathname === '/app-version.json'"));
   assert.ok(worker.includes('fetch(request).catch'));
 });
+
+test('install control starts as a small floating download button and can be dragged or keyboard-moved', () => {
+  const component = read('src/PwaInstallButton.jsx');
+  const css = read('src/site/public-elevated.css');
+  assert.ok(component.includes('const [expanded, setExpanded] = useState(false)'));
+  assert.ok(component.includes('<Download size={20} aria-hidden="true"/>'));
+  assert.ok(component.includes('onPointerDown={beginDrag}'));
+  assert.ok(component.includes('onPointerMove={moveDrag}'));
+  assert.ok(component.includes('onPointerUp={finishDrag}'));
+  assert.ok(component.includes('onPointerCancel={cancelDrag}'));
+  assert.ok(component.includes('onKeyDown={moveWithKeyboard}'));
+  assert.ok(component.includes('Alt + arrow keys to move by keyboard'));
+  assert.ok(component.includes('function clampInstallPosition(x, y)'));
+  assert.ok(component.includes('suppressClickRef.current = true'));
+  assert.ok(css.includes('width:48px;height:48px'));
+  assert.ok(css.includes('pointer-events:none'));
+  assert.ok(css.includes('pointer-events:auto'));
+  assert.equal(css.includes('width:min(408px,calc(100vw - 28px))'), false);
+  assert.equal(css.includes('.kats-pwa-install-widget {left:12px;bottom:12px;width:calc(100vw - 24px);}'), false);
+});
