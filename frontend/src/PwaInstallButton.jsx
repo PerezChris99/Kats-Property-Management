@@ -3,7 +3,7 @@ import { Check, Download, Monitor, X } from 'lucide-react';
 
 // The browser controls eligibility and only permits prompting from a user gesture.
 // Do not persist an "installed" flag: uninstalling a PWA does not notify this page,
-// so localStorage can leave a stale installed state indefinitely.
+// so a saved flag can leave a stale installed state indefinitely.
 let pendingInstallEvent = null;
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', event => {
@@ -106,23 +106,21 @@ export function PwaInstallNotice() {
       </div>
       <div className="kats-pwa-install-actions">
         {installed
-          ? <>
-              <button type="button" className="kats-pwa-install-action is-installed" onClick={() => setHelpOpen(value => !value)}>
-                <Check size={16} aria-hidden="true"/> Already installed
-              </button>
-              <button type="button" className="kats-pwa-install-action" onClick={() => setHelpOpen(true)}>
-                <Download size={16} aria-hidden="true"/> Reinstall KATS
-              </button>
-            </>
+          ? <button type="button" className="kats-pwa-install-action is-installed" onClick={() => setHelpOpen(value => !value)}>
+              <Check size={16} aria-hidden="true"/> Already installed
+            </button>
           : <button type="button" className="kats-pwa-install-action" onClick={() => requestInstall(installEvent, setInstallEvent, setHelpOpen)}>
               <Download size={16} aria-hidden="true"/> Install KATS
             </button>}
-        <span>{installed ? 'Reinstall guidance is available above.' : 'You can collapse this panel; the install icon stays available.'}</span>
+        <button type="button" className="kats-pwa-install-action" onClick={() => setHelpOpen(true)}>
+          <Download size={16} aria-hidden="true"/> Reinstall KATS
+        </button>
+        <span>{installed ? 'Reinstall guidance is available above.' : 'Install or reinstall KATS from this panel.'}</span>
       </div>
       {helpOpen && <div className="kats-pwa-install-help">
         {installed
           ? 'To reinstall KATS, first uninstall its current copy from your browser’s installed-app management (Chrome or Edge: browser menu → Apps → Manage apps → KATS → Uninstall). Then return to this page and choose Install KATS. If you only need to launch the existing app, open KATS from the Windows Start menu, taskbar, or your browser’s installed-apps list.'
-          : 'Your browser has not supplied an install prompt yet. In Chrome or Edge, select the install icon at the right of the address bar, or open the browser menu and choose Install page as app. On macOS Safari, choose File → Add to Dock. Firefox desktop does not currently offer the same native PWA installation flow.'}
+          : 'To install KATS for the first time, use the install icon at the right of the Chrome or Edge address bar, or open the browser menu and choose Install page as app. On macOS Safari, choose File → Add to Dock. To reinstall an existing copy, first uninstall it from browser menu → Apps → Manage apps → KATS → Uninstall, then reload this page and choose Install KATS. Firefox desktop does not currently offer the same native PWA installation flow.'}
       </div>}
     </aside>}
     <button
