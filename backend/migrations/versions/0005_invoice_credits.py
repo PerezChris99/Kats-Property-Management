@@ -7,10 +7,16 @@ branch_labels = None
 depends_on = None
 
 def upgrade():
-    op.add_column("invoices", sa.Column("credit_ugx", sa.BigInteger(), nullable=False, server_default="0"))
-    op.drop_constraint("ck_invoice_amounts", "invoices", type_="check")
-    op.create_check_constraint("ck_invoice_amounts", "invoices",
-        "total_ugx >= 0 AND paid_ugx >= 0 AND credit_ugx >= 0 AND paid_ugx + credit_ugx <= total_ugx")
+    with op.batch_alter_table("invoices") as batch:
+        batch.add_column(sa.Column(
+            "credit_ugx", sa.BigInteger(), nullable=False, server_default="0"
+        ))
+        batch.drop_constraint("ck_invoice_amounts", type_="check")
+        batch.create_check_constraint(
+            "ck_invoice_amounts",
+            "total_ugx >= 0 AND paid_ugx >= 0 AND credit_ugx >= 0 "
+            "AND paid_ugx + credit_ugx <= total_ugx",
+        )
     op.create_table("invoice_lines",
         sa.Column("id", sa.String(36), primary_key=True),
         sa.Column("invoice_id", sa.String(36), sa.ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=False),
@@ -36,6 +42,10 @@ def upgrade():
 def downgrade():
     op.drop_table("credit_notes")
     op.drop_table("invoice_lines")
-    op.drop_constraint("ck_invoice_amounts", "invoices", type_="check")
-    op.create_check_constraint("ck_invoice_amounts", "invoices", "total_ugx >= 0 AND paid_ugx >= 0 AND paid_ugx <= total_ugx")
-    op.drop_column("invoices", "credit_ugx")
+    with op.batch_alter_table("invoices") as batch:
+        batch.drop_constraint("ck_invoice_amounts", type_="check")
+        batch.drop_column("credit_ugx")
+        batch.create_check_constraint(
+            "ck_invoice_amounts",
+            "total_ugx >= 0 AND paid_ugx >= 0 AND paid_ugx <= total_ugx",
+        )

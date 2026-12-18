@@ -15,11 +15,11 @@ depends_on = None
 def upgrade():
     op.add_column("maintenance_requests",
                   sa.Column("idempotency_key", sa.String(64), nullable=True))
-    op.create_unique_constraint("uq_maintenance_idempotency",
-                                "maintenance_requests", ["idempotency_key"])
+    with op.batch_alter_table("maintenance_requests") as batch:
+        batch.create_unique_constraint("uq_maintenance_idempotency", ["idempotency_key"])
 
 
 def downgrade():
-    op.drop_constraint("uq_maintenance_idempotency",
-                       "maintenance_requests", type_="unique")
-    op.drop_column("maintenance_requests", "idempotency_key")
+    with op.batch_alter_table("maintenance_requests") as batch:
+        batch.drop_constraint("uq_maintenance_idempotency", type_="unique")
+        batch.drop_column("idempotency_key")

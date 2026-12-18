@@ -13,9 +13,12 @@ def upgrade():
                     sa.ForeignKey("users.id",ondelete="RESTRICT")))
     op.add_column("expenses",sa.Column("reviewed_at",sa.DateTime(timezone=True)))
     op.add_column("expenses",sa.Column("reversal_reason",sa.String(500)))
-    op.create_unique_constraint("uq_expense_idempotency","expenses",["idempotency_key"])
-    op.create_check_constraint("ck_expense_state","expenses",
-        "status IN ('PENDING_APPROVAL','REVIEW_REQUIRED','APPROVED','REJECTED','REVERSED')")
+    with op.batch_alter_table("expenses") as batch:
+        batch.create_unique_constraint("uq_expense_idempotency", ["idempotency_key"])
+        batch.create_check_constraint(
+            "ck_expense_state",
+            "status IN ('PENDING_APPROVAL','REVIEW_REQUIRED','APPROVED','REJECTED','REVERSED')",
+        )
     op.create_table("expense_events",
         sa.Column("id",sa.String(36),primary_key=True),
         sa.Column("expense_id",sa.String(36),sa.ForeignKey("expenses.id",ondelete="RESTRICT"),nullable=False),
@@ -38,10 +41,11 @@ def downgrade():
         op.execute("DROP TRIGGER kats_no_delete_expenses ON expenses")
         op.execute("DROP TRIGGER kats_protect_expense_events ON expense_events")
     op.drop_table("expense_events")
-    op.drop_constraint("ck_expense_state","expenses",type_="check")
-    op.drop_constraint("uq_expense_idempotency","expenses",type_="unique")
-    op.drop_column("expenses","reversal_reason")
-    op.drop_column("expenses","reviewed_at")
-    op.drop_column("expenses","reviewed_by")
-    op.drop_column("expenses","status")
-    op.drop_column("expenses","idempotency_key")
+    with op.batch_alter_table("expenses") as batch:
+        batch.drop_constraint("ck_expense_state", type_="check")
+        batch.drop_constraint("uq_expense_idempotency", type_="unique")
+        batch.drop_column("reversal_reason")
+        batch.drop_column("reviewed_at")
+        batch.drop_column("reviewed_by")
+        batch.drop_column("status")
+        batch.drop_column("idempotency_key")
