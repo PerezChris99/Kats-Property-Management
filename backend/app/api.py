@@ -407,18 +407,24 @@ def properties(user):
                               Property.address.ilike(term,escape="\\"),
                               Property.district.ilike(term,escape="\\")))
     results = list_page(Property, query.order_by(Property.name, Property.id))
-    return jsonify(items=[serialize(p, "id", "name", "address", "district") for p in results.items], total=results.total, page=results.page)
+    return jsonify(items=[serialize(p, "id", "name", "address", "district", "property_type") for p in results.items], total=results.total, page=results.page)
 
 @api.post("/properties")
 @roles(*OPERATIONS)
 def add_property(user):
     obj = data()
-    p = Property(name=required_string(obj, "name", 200), address=required_string(obj, "address", 400), district=required_string(obj, "district", 120))
+    property_type = str(obj.get("property_type", "RESIDENTIAL")).upper()
+    if property_type not in ("RESIDENTIAL", "COMMERCIAL"):
+        return fail("Property type must be RESIDENTIAL or COMMERCIAL")
+    p = Property(name=required_string(obj, "name", 200),
+                 address=required_string(obj, "address", 400),
+                 district=required_string(obj, "district", 120),
+                 property_type=property_type)
     db.session.add(p)
     db.session.flush()
     audit(user, "property.create", "property", p.id)
     db.session.commit()
-    return jsonify(property=serialize(p, "id", "name", "address", "district")), 201
+    return jsonify(property=serialize(p, "id", "name", "address", "district", "property_type")), 201
 
 @api.get("/rooms")
 @roles(*STAFF)

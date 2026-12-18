@@ -290,6 +290,7 @@ def create_app(test_config=None):
 
     from . import models  # noqa: F401
     from . import extra_models  # noqa: F401
+    from . import communication_models  # noqa: F401
     from . import utility_models  # noqa: F401
     from . import privacy_models  # noqa: F401
     from . import dispute_models  # noqa: F401
@@ -305,6 +306,8 @@ def create_app(test_config=None):
     app.register_blueprint(api, url_prefix="/api/v1")
     from .extra_api import extra_api
     app.register_blueprint(extra_api, url_prefix="/api/v1")
+    from .communications import communications_api
+    app.register_blueprint(communications_api, url_prefix="/api/v1")
     from .documents import documents_api
     app.register_blueprint(documents_api, url_prefix="/api/v1")
     from .mobile_payments import mobile_api

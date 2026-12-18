@@ -26,7 +26,11 @@ class Property(db.Model):
     name = db.Column(db.String(200), nullable=False)
     address = db.Column(db.String(400), nullable=False)
     district = db.Column(db.String(120), nullable=False, default="Kampala")
+    property_type = db.Column(db.String(20), nullable=False, default="RESIDENTIAL")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    __table_args__ = (
+        CheckConstraint("property_type IN ('RESIDENTIAL','COMMERCIAL')", name="ck_property_type"),
+    )
 
 class Room(db.Model):
     __tablename__ = "rooms"
