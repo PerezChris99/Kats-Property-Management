@@ -816,7 +816,7 @@ function Portal({ user, logout, systemReady }) {
              ? ['assignments'] : [])]
         : user.role === 'CARETAKER'
           ? ['dashboard', 'rooms', 'utilities', 'maintenance', 'work-orders',
-             'documents', 'notifications', 'privacy-requests', 'security']
+             'documents', 'notifications', 'profile', 'privacy-requests', 'security']
           : ['dashboard', 'invoices', 'payments', 'utilities', 'maintenance', 'disputes',
              'communications', 'documents', 'mobile-money', 'receipts', 'notifications', 'profile',
              'privacy-requests', 'security'];
@@ -934,7 +934,7 @@ export default function App() {
       'maintenance-aging','assets','expenses','expense-approvals','reports','trends','arrears',
       'finance-health','journal-control','general-ledger','bank-reconciliation','search','statements',
       'receipts','users','invitations','permissions','assignments','notifications','inspections',
-      'renewals','deposits','work-orders','settings','mobile-money','efris','documents','legal',
+      'renewals','deposits','work-orders','settings','mobile-money','efris','quickbooks','profile','documents','legal',
       'audit','inquiries','privacy-requests','disputes','preventive-maintenance','security','more'
     ]);
     const firstSegment = location.pathname.split('/').filter(Boolean)[0] || '';
@@ -964,7 +964,7 @@ export default function App() {
     </Route>
     {['dashboard', 'properties', 'buildings', 'floors', 'rooms', 'room-placement', 'portfolio-editor', 'tenants', 'leases', 'proration', 'invoices', 'payments', 'utilities', 'maintenance', 'maintenance-aging', 'assets', 'expenses', 'expense-approvals', 'reports', 'trends', 'arrears', 'finance-health', 'journal-control', 'general-ledger', 'bank-reconciliation', 'search', 'statements', 'receipts', 'users', 'invitations', 'permissions', 'assignments', 'notifications', 'inspections', 'renewals', 'deposits', 'work-orders', 'settings', 'mobile-money', 'efris', 'documents', 'legal', 'audit', 'inquiries', 'privacy-requests', 'disputes', 'preventive-maintenance', 'communications', 'quickbooks', 'profile', 'security', 'more'].map(path => <Route key={path} path={'/' + path} element={user ? <Portal user={user} logout={logout} systemReady={systemReady}/> : <Navigate to="/login" replace/>}/>)}
     {['dashboard', 'payments', 'invoices', 'receipts', 'maintenance', 'lease', 'profile'].map(path => <Route key={'tenant-' + path} path={'/tenant/' + path} element={<Navigate to={path === 'lease' ? '/dashboard' : path === 'profile' ? '/profile' : '/' + path} replace/>}/>)}
-    {['dashboard', 'rooms', 'maintenance', 'inspections', 'payments', 'profile'].map(path => <Route key={'caretaker-' + path} path={'/caretaker/' + path} element={<Navigate to={path === 'profile' ? '/security' : '/' + path} replace/>}/>)}
+    {['dashboard', 'rooms', 'maintenance', 'inspections', 'payments', 'profile'].map(path => <Route key={'caretaker-' + path} path={'/caretaker/' + path} element={<Navigate to={path === 'profile' ? '/profile' : '/' + path} replace/>}/>)}
     {['users', 'roles', 'permissions', 'integrations', 'efris', 'payments', 'audit-logs', 'legal-pages', 'system-settings'].map(path => <Route key={'admin-' + path} path={'/admin/' + path} element={<Navigate to={path === 'audit-logs' ? '/audit' : path === 'legal-pages' ? '/legal' : path === 'system-settings' ? '/security' :
                     path === 'integrations' ? '/efris' : path === 'roles' || path === 'permissions' ? '/permissions' : '/' + path} replace/>}/>)}
     <Route path="*" element={<NotFoundPage/>}/>
