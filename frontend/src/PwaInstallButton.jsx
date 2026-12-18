@@ -37,15 +37,25 @@ function usePwaInstallState() {
   // just confirmed installation in this tab. A prior prompt acceptance is not
   // proof that the app is still installed.
   const [installed, setInstalled] = useState(isStandalone);
+  const [justInstalled, setJustInstalled] = useState(false);
 
   useEffect(() => {
-    const media = window.matchMedia('(display-mode: standalone)');
+    const standaloneMedia = window.matchMedia('(display-mode: standalone)');
+    const minimalMedia = window.matchMedia('(display-mode: minimal-ui)');
     const updateDisplayMode = () => setInstalled(isStandalone());
+    const onFocus = () => {
+      updateDisplayMode();
+      setJustInstalled(false);
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) onFocus();
+    };
     const available = () => setInstallEvent(pendingInstallEvent);
     const complete = () => {
       pendingInstallEvent = null;
       setInstallEvent(null);
-      setInstalled(true);
+      setJustInstalled(true);
+      updateDisplayMode();
     };
     window.addEventListener('kats:pwa-install-available', available);
     window.addEventListener('kats:pwa-install-complete', complete);
@@ -82,8 +92,8 @@ async function requestInstall(installEvent, setInstallEvent, setHelpOpen) {
 }
 
 /**
- * Desktop install control. The compact launcher is intentionally persistent:
- * collapsing the panel or completing installation never removes the control.
+ * Desktop install control. The launcher remains visible while the panel is
+ * collapsed. Install/reinstall instructions remain available in both modes.
  */
 export function PwaInstallNotice() {
   const { installEvent, setInstallEvent, installed } = usePwaInstallState();
@@ -91,6 +101,10 @@ export function PwaInstallNotice() {
   const [helpOpen, setHelpOpen] = useState(false);
 
   if (!isDesktopBrowser()) return null;
+
+  const helpText = installed
+    ? 'To reinstall KATS, open the browser version of this site, then uninstall the existing app from your browser’s installed-app management (Chrome or Edge: menu → Apps → Manage apps → KATS → Uninstall). Return to this page and choose Install KATS. To launch the current installation, use the Windows Start menu, taskbar, macOS Applications, or your browser’s installed-apps list.'
+    : 'If the browser offers installation, choose Install KATS. If no native prompt appears, use Chrome or Edge: select the install icon in the address bar, or open the browser menu → Apps → Install page as app (wording varies by browser version). On macOS Safari, choose File → Add to Dock. If KATS is already installed, launch it from your apps list or uninstall that copy first, then return here to install it again. Firefox desktop does not currently provide the same native Chromium PWA install prompt.';
 
   return <div className="kats-pwa-install-widget">
     {expanded && <aside className="kats-pwa-install-notice" aria-label="KATS desktop app installation" role="region" aria-live="polite">
@@ -131,7 +145,7 @@ export function PwaInstallNotice() {
       onClick={() => setExpanded(value => !value)}
     >
       {installed ? <Check size={17} aria-hidden="true"/> : <Monitor size={17} aria-hidden="true"/>}
-      <span>{installed ? 'KATS installed' : 'Install KATS'}</span>
+      <span>{installed ? 'KATS app options' : 'Install KATS'}</span>
     </button>
   </div>;
 }
