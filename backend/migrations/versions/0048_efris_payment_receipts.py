@@ -9,19 +9,20 @@ depends_on = None
 
 
 def upgrade():
-    op.drop_constraint(
-        "uq_fiscal_document_intent", "efris_submissions", type_="unique"
-    )
-    op.add_column("efris_submissions", sa.Column(
-        "payment_id", sa.String(36),
-        sa.ForeignKey("payments.id", ondelete="RESTRICT"),
-        nullable=True,
-    ))
-    op.create_check_constraint(
-        "ck_efris_submission_document_link", "efris_submissions",
-        "(document_type = 'INVOICE' AND payment_id IS NULL) OR "
-        "(document_type = 'PAYMENT_RECEIPT' AND payment_id IS NOT NULL)"
-    )
+    # Batch mode makes the constraint/column change work on SQLite CI as well
+    # as PostgreSQL production. PostgreSQL executes native ALTER statements.
+    with op.batch_alter_table("efris_submissions") as batch:
+        batch.drop_constraint("uq_fiscal_document_intent", type_="unique")
+        batch.add_column(sa.Column(
+            "payment_id", sa.String(36),
+            sa.ForeignKey("payments.id", ondelete="RESTRICT"),
+            nullable=True,
+        ))
+        batch.create_check_constraint(
+            "ck_efris_submission_document_link",
+            "(document_type = 'INVOICE' AND payment_id IS NULL) OR "
+            "(document_type = 'PAYMENT_RECEIPT' AND payment_id IS NOT NULL)"
+        )
     op.create_index(
         "uq_fiscal_invoice_intent", "efris_submissions", ["invoice_id"],
         unique=True, postgresql_where=sa.text("document_type = 'INVOICE'"),
@@ -42,9 +43,9 @@ def upgrade():
 def downgrade():
     op.drop_index("uq_fiscal_payment_receipt_intent", table_name="efris_submissions")
     op.drop_index("uq_fiscal_invoice_intent", table_name="efris_submissions")
-    op.drop_constraint("ck_efris_submission_document_link", "efris_submissions", type_="check")
-    op.drop_column("efris_submissions", "payment_id")
-    op.create_unique_constraint(
-        "uq_fiscal_document_intent", "efris_submissions",
-        ["invoice_id", "document_type"],
-    )
+    with op.batch_alter_table("efris_submissions") as batch:
+        batch.drop_constraint("ck_efris_submission_document_link", type_="check")
+        batch.drop_column("payment_id")
+        batch.create_unique_constraint(
+            "uq_fiscal_document_intent", ["invoice_id", "document_type"],
+        )

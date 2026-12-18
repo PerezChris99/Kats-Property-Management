@@ -61,7 +61,7 @@ jobs:
         working-directory: backend
         env:
           DATABASE_URL: sqlite:////tmp/kats-migration-check.sqlite3
-        run: python -m flask --app wsgi:app db upgrade --directory migrations
+        run: python -m flask --app wsgi:app db --directory migrations upgrade
       - name: Run backend regression suite
         working-directory: backend
         run: python -m pytest -q

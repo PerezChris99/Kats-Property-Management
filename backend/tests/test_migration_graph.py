@@ -48,4 +48,4 @@ def test_parallel_client_migrations_are_joined_by_explicit_merge():
 def test_migration_ci_step_is_present_in_quality_workflow():
     workflow = (VERSIONS.parents[2] / ".github" / "workflows" / "quality-checks.yml").read_text()
     assert "Validate Alembic migration graph on SQLite" in workflow
-    assert "flask --app wsgi:app db upgrade --directory migrations" in workflow
+    assert "flask --app wsgi:app db --directory migrations upgrade" in workflow
