@@ -576,6 +576,41 @@ export function WorkOrdersPage({ user }) {
         }
     }
 
+    async function submitAssignedQuote(event, order) {
+        event.preventDefault();
+        const request = maintenance.find(item => txt(item.id) === txt(order.request_id));
+        if (!request) {
+            setError('The assigned maintenance request is no longer available.');
+            return;
+        }
+        if (!quoteFile || !quoteAmount) {
+            setError('Choose a quotation file and enter its amount.');
+            return;
+        }
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const documentId = await uploadQuote(request.room_id);
+            if (!documentId) throw new Error('Quotation upload did not return a document reference.');
+            await api('work-orders/' + encodeURIComponent(order.id) + '/quote', {
+                method: 'POST',
+                body: JSON.stringify({
+                    quotation_document_id: documentId,
+                    quotation_amount_ugx: Number(quoteAmount),
+                }),
+            });
+            setQuoteFile(null);
+            setQuoteAmount('');
+            setNotice('Your quotation was submitted. Work cannot start until a manager independently approves it.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function reviewQuote(id, decision) {
         const reason = window.prompt(decision === 'APPROVE'
             ? 'Approval reason and budget authorization'
@@ -674,6 +709,27 @@ export function WorkOrdersPage({ user }) {
                     </p>}
                     {order.quotation_document_id && <button className="outline-button" type="button"
                         onClick={() => void downloadQuote(txt(order.quotation_document_id))}>Open quotation securely</button>}
+                    {user.role === 'CARETAKER' && assignedToMe && !waiting
+                        && order.quotation_status !== 'APPROVED'
+                        && !['COMPLETED', 'CANCELLED'].includes(order.status) && <form
+                            className="resource-form" onSubmit={event => void submitAssignedQuote(event, order)}>
+                        <h4>Submit your quotation for approval</h4>
+                        <div className="fields">
+                            <label>Quotation amount (UGX)
+                                <input type="number" min="1" step="1" required
+                                    value={quoteAmount}
+                                    onChange={event => setQuoteAmount(event.target.value)}/>
+                            </label>
+                            <label>Quotation file (PDF/JPG/PNG/WebP, max 8 MB)
+                                <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required
+                                    onChange={event => setQuoteFile(event.target.files?.[0] || null)}/>
+                            </label>
+                        </div>
+                        <button className="button" type="submit"
+                            disabled={busy || !quoteFile || !quoteAmount}>
+                            {busy ? 'Uploading and submitting…' : 'Submit quotation'}
+                        </button>
+                    </form>}
                     {canReview && waiting && <div className="actions">
                         <button className="outline-button" disabled={busy}
                             onClick={() => void reviewQuote(txt(order.id), 'APPROVE')}>Approve quotation</button>
