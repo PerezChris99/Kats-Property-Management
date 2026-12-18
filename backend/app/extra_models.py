@@ -4,7 +4,7 @@ Financial and fiscal acknowledgment is *never* inferred from an outbound request
 """
 from .extensions import db
 from .models import new_id, utcnow
-from sqlalchemy import CheckConstraint
+from sqlalchemy import CheckConstraint, Index, text
 
 class ProviderAttempt(db.Model):
     __tablename__ = "provider_attempts"
@@ -27,6 +27,7 @@ class FiscalSubmission(db.Model):
     __tablename__ = "efris_submissions"
     id = db.Column(db.String(36), primary_key=True, default=new_id)
     invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
+    payment_id = db.Column(db.String(36), db.ForeignKey("payments.id", ondelete="RESTRICT"), nullable=True, index=True)
     document_type = db.Column(db.String(30), nullable=False, default="INVOICE")
     idempotency_key = db.Column(db.String(128), nullable=False, unique=True)
     state = db.Column(db.String(30), nullable=False, default="PENDING_FISCALIZATION")
@@ -40,7 +41,23 @@ class FiscalSubmission(db.Model):
     last_error_code = db.Column(db.String(100))
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     acknowledged_at = db.Column(db.DateTime(timezone=True))
-    __table_args__ = (db.UniqueConstraint("invoice_id", "document_type", name="uq_fiscal_document_intent"),)
+    __table_args__ = (
+        CheckConstraint(
+            "(document_type = 'INVOICE' AND payment_id IS NULL) OR "
+            "(document_type = 'PAYMENT_RECEIPT' AND payment_id IS NOT NULL)",
+            name="ck_efris_submission_document_link",
+        ),
+        Index(
+            "uq_fiscal_invoice_intent", "invoice_id", unique=True,
+            postgresql_where=text("document_type = 'INVOICE'"),
+            sqlite_where=text("document_type = 'INVOICE'"),
+        ),
+        Index(
+            "uq_fiscal_payment_receipt_intent", "payment_id", unique=True,
+            postgresql_where=text("document_type = 'PAYMENT_RECEIPT' AND payment_id IS NOT NULL"),
+            sqlite_where=text("document_type = 'PAYMENT_RECEIPT' AND payment_id IS NOT NULL"),
+        ),
+    )
 
 class Notification(db.Model):
     __tablename__ = "notifications"

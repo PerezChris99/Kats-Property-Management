@@ -163,7 +163,10 @@ export function FiscalPage() {
     return <section className="page"><span className="eyebrow">UGANDA REVENUE AUTHORITY</span><h1>EFRIS fiscalization</h1><p>Submission records are not fiscal documents until URA accepts them and assigns a fiscal document number.</p>
     <Notice error={error}/>{notice && <p role="status">{notice}</p>}
     <form className="resource-form" onSubmit={submit}><h2>Queue eligible invoice</h2><label>Invoice<select required value={invoiceId} onChange={e => setInvoiceId(e.target.value)}><option value="">Select invoice</option>{invoices.filter(i => i.status !== 'VOID').map(i => <option value={txt(i.id)} key={txt(i.id)}>{txt(i.invoice_number)}</option>)}</select></label><button className="button" disabled={busy}>{busy ? 'Queueing…' : 'Queue fiscalization'}</button></form>
-    <h2>Submission history</h2>{!rows.length ? <Empty>No fiscalization records.</Empty> : <div className="module-list">{rows.map(row => <article className="module-card" key={txt(row.id)}><h3>{txt(row.document_type)} · {txt(row.state)}</h3><p>Invoice: {txt(row.invoice_id)}</p><small>URA fiscal document: {txt(row.fiscal_document_number)}</small></article>)}</div>}
+    <h2>Submission history</h2>{!rows.length ? <Empty>No fiscalization records.</Empty> : <div className="module-list">{rows.map(row => <article className="module-card" key={txt(row.id)}><h3>{txt(row.document_type)} · {txt(row.state)}</h3><p>Invoice: {txt(row.invoice_id)}</p>{row.payment_id && <p>Verified payment: {txt(row.payment_id)}</p>}
+        <small>URA fiscal document: {txt(row.fiscal_document_number)}</small>
+        {row.verification_url && <p><a href={row.verification_url} target="_blank" rel="noopener noreferrer">Verify fiscal document</a></p>}
+        {row.last_error_code && <p className="note">Last adapter result: {txt(row.last_error_code)}</p>}</article>)}</div>}
   </section>;
 }
 export function LegalAdminPage() {

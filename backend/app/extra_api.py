@@ -346,8 +346,9 @@ def queue_efris(user):
 def efris_queue(user):
     results = list_page(FiscalSubmission, db.session.query(FiscalSubmission).order_by(
         FiscalSubmission.created_at.desc()))
-    return jsonify(items=[serialize(f, "id", "invoice_id", "document_type", "state",
-                                    "fiscal_document_number", "attempt_count", "created_at")
+    return jsonify(items=[serialize(f, "id", "invoice_id", "payment_id", "document_type", "state",
+                                    "fiscal_document_number", "verification_url", "attempt_count",
+                                    "last_error_code", "created_at")
                           for f in results.items], total=results.total)
 
 @extra_api.get("/admin/system-settings")

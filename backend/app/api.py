@@ -837,6 +837,8 @@ def approve_payment(user, payment_id):
     post_payment(payment, invoice, actor_id=user.id)
     from .quickbooks import enqueue_payment
     enqueue_payment(payment)
+    from .efris_gateway import enqueue_efris_payment
+    enqueue_efris_payment(payment, invoice, actor_id=user.id)
     audit(user, "payment.approve", "payment", payment.id)
     from .notifications import notify_operational_event
     recipient_id = db.session.query(Tenant.user_id).filter_by(id=invoice.tenant_id).scalar()
