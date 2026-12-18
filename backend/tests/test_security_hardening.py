@@ -9,6 +9,7 @@ PUBLIC_GET={
     "/api/v1/auth/demo-accounts",  # anonymous only on loopback, isolated preview; always 404 elsewhere
     "/api/v1/public/landing-content",
     "/api/v1/public/legal/<slug>",
+    "/api/v1/quickbooks/callback",  # OAuth callback is protected by one-time state, not a browser session
 }
 PUBLIC_POST={
     "/api/v1/auth/demo-sign-in",  # isolated preview only; default 404, separately tested
@@ -167,3 +168,11 @@ def test_login_limit_blocks_repeated_guessing():
         assert 429 in statuses, statuses
         db.session.remove()
         db.drop_all()
+
+
+
+def test_quickbooks_callback_rejects_missing_or_invalid_state(app):
+    client = app.test_client()
+    response = client.get("/api/v1/quickbooks/callback")
+    assert response.status_code == 400
+    assert "state" in response.json.get("error", "").lower() or "authorization" in response.json.get("error", "").lower()
