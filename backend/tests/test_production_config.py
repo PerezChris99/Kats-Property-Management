@@ -130,7 +130,9 @@ def test_vercel_client_preview_origin_is_exact_not_wildcard(monkeypatch):
     monkeypatch.setenv("VERCEL_URL", "kats-client-3f2a-abc.vercel.app")
     assert vercel_deployment_origin() == "https://kats-client-3f2a-abc.vercel.app"
     assert configured_origins() == [
-        "https://kats.example.test", "https://kats-client-3f2a-abc.vercel.app"
+        "https://kats.example.test",
+        APPROVED_CLIENT_REVIEW_ORIGIN,
+        "https://kats-client-3f2a-abc.vercel.app",
     ]
     validate_production_config()
 
@@ -160,7 +162,11 @@ def test_explicit_vercel_origin_always_preserves_hostwares_allowlist(monkeypatch
     monkeypatch.setenv("VERCEL", "1")
     monkeypatch.setenv("VERCEL_ENV", "production")
     monkeypatch.setenv("VERCEL_URL", "client-preview.vercel.app")
-    assert configured_origins() == ["https://kats.example.test", "https://client-preview.vercel.app"]
+    assert configured_origins() == [
+        "https://kats.example.test",
+        "https://client-preview.vercel.app",
+        "https://katspropertymanagement.vercel.app",
+    ]
     validate_production_config()
 
 

@@ -153,3 +153,17 @@ deployment.
 ## Ownership & license
 
 © 2026 **Kats Properties**. All rights reserved. This is proprietary, **not open-source**, software. Access to the repository does not grant permission to redistribute, license or resell it. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Third-party dependencies retain their own licenses.
+
+
+## Local verification (Windows)
+
+Run the repository's complete, disposable local verification sequence from the root:
+
+```powershell
+.\tests\test-all.bat
+```
+
+Focused launchers are available under `tests\`, including
+`test-frontend.bat`, `test-backend.bat`, `test-api.bat`,
+`test-security.bat`, and `test-migrations.bat`. The dispatcher refuses
+production URLs and uses an isolated test database.
