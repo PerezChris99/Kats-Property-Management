@@ -84,7 +84,7 @@ def presign_upload():
         if not room_id or not db.session.query(CaretakerAssignment.id).filter_by(
             caretaker_user_id=user.id, room_id=room_id).first():
             abort(403)
-        if category not in ("ROOM_PHOTO", "INSPECTION", "WORK_ORDER_QUOTE"):
+        if category not in ("ROOM_PHOTO", "INSPECTION"):
             abort(403)
     elif user.role not in STAFF:
         abort(403)

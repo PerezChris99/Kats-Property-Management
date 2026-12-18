@@ -466,47 +466,227 @@ export function DepositsPage({ user }) {
   </section>;
 }
 export function WorkOrdersPage({ user }) {
-    const [maintenance, setMaintenance] = useState([]), [selected, setSelected] = useState(''), [orders, setOrders] = useState([]);
-    const [scope, setScope] = useState(''), [cost, setCost] = useState('0'), [error, setError] = useState(''), [notice, setNotice] = useState('');
+    const [maintenance, setMaintenance] = useState([]);
+    const [technicians, setTechnicians] = useState([]);
+    const [selected, setSelected] = useState('');
+    const [orders, setOrders] = useState([]);
+    const [scope, setScope] = useState('');
+    const [cost, setCost] = useState('0');
+    const [assignedUserId, setAssignedUserId] = useState('');
+    const [contractor, setContractor] = useState('');
+    const [quoteFile, setQuoteFile] = useState(null);
+    const [quoteAmount, setQuoteAmount] = useState('');
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
     const [busy, setBusy] = useState(false);
-    useEffect(() => { getRows(user.role === 'CARETAKER' ? 'caretaker/maintenance' : 'maintenance').then(setMaintenance).catch(e => setError(err(e))); }, [user.role]);
-    const load = useCallback(() => selected ? getRows('maintenance/' + selected + '/work-orders').then(setOrders).catch(e => setError(err(e))) : Promise.resolve(), [selected]);
+
+    useEffect(() => {
+        getRows(user.role === 'CARETAKER' ? 'caretaker/maintenance' : 'maintenance')
+            .then(setMaintenance).catch(e => setError(err(e)));
+        if (user.role !== 'CARETAKER') {
+            getRows('caretaker/roster').then(setTechnicians).catch(() => setTechnicians([]));
+        }
+    }, [user.role]);
+
+    const load = useCallback(() => selected
+        ? getRows('maintenance/' + encodeURIComponent(selected) + '/work-orders')
+            .then(setOrders).catch(e => setError(err(e)))
+        : Promise.resolve(), [selected]);
     useEffect(() => { void load(); }, [load]);
-    async function submit(e) {
-        e.preventDefault();
+
+    async function uploadQuote(roomId) {
+        if (!quoteFile) return null;
+        const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+        if (!allowed.includes(quoteFile.type) || quoteFile.size < 1 || quoteFile.size > 8 * 1024 * 1024) {
+            throw new Error('Quotation must be a PDF or image and no larger than 8 MB.');
+        }
+        const p = await api('documents/presign', {
+            method: 'POST',
+            body: JSON.stringify({
+                filename: quoteFile.name, mime_type: quoteFile.type,
+                size_bytes: quoteFile.size, category: 'WORK_ORDER_QUOTE',
+                room_id: roomId,
+            }),
+        });
+        const fields = new FormData();
+        Object.entries(p.upload.fields).forEach(([key, value]) => fields.append(key, value));
+        fields.append('file', quoteFile);
+        const uploaded = await fetch(p.upload.url, {
+            method: 'POST', body: fields, credentials: 'omit',
+        });
+        if (!uploaded.ok) throw new Error('Private object storage rejected the quotation upload.');
+        const completed = await api('documents/' + encodeURIComponent(p.document.id) + '/complete', {
+            method: 'POST',
+        });
+        if (completed.document?.status !== 'UPLOADED') {
+            throw new Error('Quotation did not pass the private document security scan.');
+        }
+        return p.document.id;
+    }
+
+    async function submit(event) {
+        event.preventDefault();
+        const request = maintenance.find(item => txt(item.id) === selected);
+        if (!request) return;
         setBusy(true);
         setError('');
+        setNotice('');
         try {
-            await api('maintenance/' + selected + '/work-orders', { method: 'POST', body: JSON.stringify({ scope, estimated_cost_ugx: Number(cost) }) });
-            setNotice('Work order created');
+            const quotationId = await uploadQuote(request.room_id);
+            const result = await api('maintenance/' + encodeURIComponent(selected) + '/work-orders', {
+                method: 'POST',
+                body: JSON.stringify({
+                    scope,
+                    estimated_cost_ugx: Number(cost),
+                    assigned_user_id: assignedUserId || undefined,
+                    contractor_name: contractor.trim() || undefined,
+                    quotation_document_id: quotationId || undefined,
+                    quotation_amount_ugx: quotationId ? Number(quoteAmount) : undefined,
+                }),
+            });
+            setNotice(quotationId
+                ? 'Work order created. The attached quotation is pending independent manager approval.'
+                : 'Work order created and assigned.');
+            setScope('');
+            setQuoteFile(null);
+            setQuoteAmount('');
             await load();
-        }
-        catch (e) {
+        } catch (e) {
             setError(err(e));
-        }
-        finally {
+        } finally {
             setBusy(false);
         }
     }
+
     async function change(id, status) {
         setBusy(true);
         setError('');
         try {
-            await api('work-orders/' + id + '/status', { method: 'POST', body: JSON.stringify({ status }) });
+            await api('work-orders/' + encodeURIComponent(id) + '/status', {
+                method: 'POST', body: JSON.stringify({ status }),
+            });
             await load();
-        }
-        catch (e) {
+        } catch (e) {
             setError(err(e));
-        }
-        finally {
+        } finally {
             setBusy(false);
         }
     }
-    return <section className="page"><h1>Maintenance work orders</h1><Notice error={error}/>{notice && <p role="status">{notice}</p>}
-    <label>Select request<select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Select maintenance request</option>{maintenance.map(m => <option key={txt(m.id)} value={txt(m.id)}>{txt(m.title)} · {txt(m.room_id)}</option>)}</select></label>
-    {user.role !== 'CARETAKER' && <form className="resource-form" onSubmit={submit}><h2>New work order</h2><label>Work scope<textarea rows={3} required value={scope} onChange={e => setScope(e.target.value)}/></label><label>Estimated cost UGX<input type="number" min="0" value={cost} onChange={e => setCost(e.target.value)}/></label><button className="button" disabled={busy || !selected}>Assign work</button></form>}
-    <h2>Work order history</h2>{!orders.length ? <Empty>No work orders for this request.</Empty> : <div className="module-list">{orders.map(o => <article className="module-card" key={txt(o.id)}><h3>{txt(o.status)}</h3><p>{txt(o.scope)}</p><p>Estimate: {money(o.estimated_cost_ugx)} · Actual: {money(o.actual_cost_ugx)}</p>{user.role !== 'CARETAKER' && o.status !== 'COMPLETED' && <div className="actions"><button className="outline-button" onClick={() => change(txt(o.id), 'IN_PROGRESS')}>In progress</button><button className="outline-button" onClick={() => change(txt(o.id), 'COMPLETED')}>Complete</button></div>}</article>)}</div>}
-  </section>;
+
+    async function reviewQuote(id, decision) {
+        const reason = window.prompt(decision === 'APPROVE'
+            ? 'Approval reason and budget authorization'
+            : 'Reason for rejecting this quotation');
+        if (!reason?.trim()) return;
+        setBusy(true);
+        setError('');
+        try {
+            await api('work-orders/' + encodeURIComponent(id) + '/quote/review', {
+                method: 'POST', body: JSON.stringify({ decision, reason }),
+            });
+            setNotice(decision === 'APPROVE' ? 'Quotation approved.' : 'Quotation rejected.');
+            await load();
+        } catch (e) {
+            setError(err(e));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function downloadQuote(id) {
+        try {
+            const result = await api('documents/' + encodeURIComponent(id) + '/download');
+            const url = new URL(result.url);
+            if (url.protocol !== 'https:' || url.username || url.password) {
+                throw new Error('Quotation download URL is invalid.');
+            }
+            window.open(url.href, '_blank', 'noopener,noreferrer');
+        } catch (e) {
+            setError(err(e));
+        }
+    }
+
+    const canReview = ['OWNER', 'MANAGER', 'SUPER_ADMIN'].includes(user.role);
+    return <section className="page">
+        <span className="eyebrow">PROPERTY OPERATIONS</span>
+        <h1>Maintenance work orders</h1>
+        <p>Assign work, collect private quotations, and require a second person to approve costs before work starts.</p>
+        <Notice error={error}/>
+        {notice && <p role="status">{notice}</p>}
+        <label>Select maintenance request
+            <select value={selected} onChange={e => setSelected(e.target.value)}>
+                <option value="">Select maintenance request</option>
+                {maintenance.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                    {txt(item.title)} · Unit {txt(item.room_id)}
+                </option>)}
+            </select>
+        </label>
+        {user.role !== 'CARETAKER' && <form className="resource-form" onSubmit={submit}>
+            <h2>Issue work order</h2>
+            <label>Work scope<textarea rows={3} required value={scope}
+                onChange={e => setScope(e.target.value)}/></label>
+            <div className="fields">
+                <label>Estimated cost (UGX)
+                    <input type="number" min="0" step="1" value={cost}
+                        onChange={e => setCost(e.target.value)}/>
+                </label>
+                <label>Assigned technician / property worker
+                    <select value={assignedUserId} onChange={e => setAssignedUserId(e.target.value)}>
+                        <option value="">Unassigned</option>
+                        {technicians.map(item => <option key={txt(item.id)} value={txt(item.id)}>
+                            {txt(item.full_name)} · {txt(item.email)}
+                        </option>)}
+                    </select>
+                </label>
+                <label>External service provider (optional)
+                    <input maxLength={200} value={contractor}
+                        onChange={e => setContractor(e.target.value)}/>
+                </label>
+                <label>Quotation amount (UGX)
+                    <input type="number" min="1" step="1" value={quoteAmount}
+                        onChange={e => setQuoteAmount(e.target.value)}
+                        required={Boolean(quoteFile)}/>
+                </label>
+                <label>Quotation file (optional, PDF/JPG/PNG/WebP, max 8 MB)
+                    <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"
+                        onChange={e => setQuoteFile(e.target.files?.[0] || null)}/>
+                </label>
+            </div>
+            <button className="button" disabled={busy || !selected || (Boolean(quoteFile) && !quoteAmount)}>
+                {busy ? 'Saving…' : 'Create work order'}
+            </button>
+        </form>}
+        <h2>Work order history</h2>
+        {!orders.length ? <Empty>No work orders for this request.</Empty> :
+            <div className="module-list">{orders.map(order => {
+                const assignedToMe = order.assigned_user_id === user.id;
+                const waiting = order.quotation_status === 'PENDING';
+                const canUpdate = canReview || (user.role === 'CARETAKER' && assignedToMe);
+                return <article className="module-card" key={txt(order.id)}>
+                    <h3>{txt(order.status)}</h3>
+                    <p>{txt(order.scope)}</p>
+                    <p>Estimate: {money(order.estimated_cost_ugx)} · Actual: {money(order.actual_cost_ugx)}</p>
+                    {order.quotation_status !== 'NOT_REQUIRED' && <p>
+                        Quotation: {txt(order.quotation_status)} · {money(order.quotation_amount_ugx)}
+                    </p>}
+                    {order.quotation_document_id && <button className="outline-button" type="button"
+                        onClick={() => void downloadQuote(txt(order.quotation_document_id))}>Open quotation securely</button>}
+                    {canReview && waiting && <div className="actions">
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void reviewQuote(txt(order.id), 'APPROVE')}>Approve quotation</button>
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void reviewQuote(txt(order.id), 'REJECT')}>Reject quotation</button>
+                    </div>}
+                    {canUpdate && !waiting && order.status !== 'COMPLETED' && order.status !== 'CANCELLED'
+                        && order.status !== 'QUOTE_REJECTED' && <div className="actions">
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void change(txt(order.id), 'IN_PROGRESS')}>In progress</button>
+                        <button className="outline-button" disabled={busy}
+                            onClick={() => void change(txt(order.id), 'COMPLETED')}>Complete</button>
+                    </div>}
+                </article>;
+            })}</div>}
+    </section>;
 }
 export function SettingsAdminPage() {
     const [rows, setRows] = useState([]), [key, setKey] = useState('business_display_name');
