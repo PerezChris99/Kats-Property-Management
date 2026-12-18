@@ -87,37 +87,9 @@ def upgrade():
                     ["source_type", "source_id"])
 
     if op.get_bind().dialect.name == "postgresql":
-        # OAuth state hashes and encrypted refresh tokens are just as sensitive
-        # as the outbound map/outbox. Apply RLS + FORCE to every QBO table.
-        op.execute("ALTER TABLE quickbooks_oauth_states ENABLE ROW LEVEL SECURITY")
-        op.execute("ALTER TABLE quickbooks_oauth_states FORCE ROW LEVEL SECURITY")
-        op.execute("""
-            CREATE POLICY quickbooks_oauth_states_owner_service
-            ON quickbooks_oauth_states FOR ALL
-            USING (
-                current_setting('kats.actor_role', true) IN ('OWNER','SUPER_ADMIN','SERVICE')
-            ) WITH CHECK (
-                current_setting('kats.actor_role', true) IN ('OWNER','SUPER_ADMIN','SERVICE')
-            )
-        """)
-        # The encrypted company/token table is restricted to the connection
-        # managers. Managers may create outbox events through normal invoicing
-        # and payment review, but cannot read or manage the QBO connection.
-        for table in ("quickbooks_connections",):
-            op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
-            op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
-            op.execute(f"""
-                CREATE POLICY {table}_staff_service ON {table}
-                FOR ALL USING (
-                    current_setting('kats.actor_role', true) IN
-                    ('OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
-                ) WITH CHECK (
-                    current_setting('kats.actor_role', true) IN
-                    ('OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE')
-                )
-            """)
-        # Managers create sync intents as part of normal financial operations.
-        # Read APIs for sync history remain limited to Owner/Accountant/Admin.
+        # The OAuth-state and encrypted-connection policies are owned by
+        # 0047_client_workflow_rls. This migration secures only the map/outbox,
+        # which manager-originated invoices and payments must write atomically.
         for table in ("quickbooks_object_maps", "quickbooks_sync_events"):
             op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
             op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
@@ -135,9 +107,7 @@ def upgrade():
 
 def downgrade():
     if op.get_bind().dialect.name == "postgresql":
-        op.execute("DROP POLICY IF EXISTS quickbooks_oauth_states_owner_service ON quickbooks_oauth_states")
-        op.execute("ALTER TABLE quickbooks_oauth_states DISABLE ROW LEVEL SECURITY")
-        for table in ("quickbooks_sync_events", "quickbooks_object_maps", "quickbooks_connections"):
+        for table in ("quickbooks_sync_events", "quickbooks_object_maps"):
             op.execute(f"DROP POLICY IF EXISTS {table}_staff_service ON {table}")
             op.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
     op.drop_index("ix_qbo_sync_source", table_name="quickbooks_sync_events")

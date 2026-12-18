@@ -86,7 +86,7 @@ The client revision is implemented on `feat/client-operations-revision` as an ad
 ## External services and deployment prerequisites
 
 These must be configured and verified before promising a live operational rollout:
-- Run Alembic migrations through revision `0048_payment_reason_type` against a production-like Neon clone after a verified backup and migration rehearsal. The production database has not been upgraded by this PR.
+- Run Alembic migrations through revision `0049_merge_client_revision_heads` against a production-like Neon clone after a verified backup and migration rehearsal. The production database has not been upgraded by this PR.
 - Run the existing Celery worker and Celery Beat on a trusted external worker platform. Vercel web hosting alone does not run scheduled jobs.
 - Configure SMTP for tenant invitations, notices and rent/tenancy reminders. The UI distinguishes SMTP acceptance from tenant acknowledgement.
 - Supply a business-controlled WhatsApp helpdesk number as `VITE_SUPPORT_WHATSAPP` at build time.

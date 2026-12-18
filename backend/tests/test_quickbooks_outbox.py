@@ -71,23 +71,24 @@ def test_customer_display_names_are_unique_and_deterministic(app, monkeypatch):
 
 
 
-def test_quickbooks_oauth_tokens_and_sync_records_are_forced_under_postgres_rls():
+def test_quickbooks_outbox_rls_is_scoped_and_connection_rls_is_owned_by_workflow_migration():
     from pathlib import Path
-    migration = (Path(__file__).resolve().parents[1]
-                 / "migrations" / "versions" / "0043_quickbooks_sync.py").read_text()
-    # OAuth state has its own strict one-time callback policy.
-    for statement in (
-        "ALTER TABLE quickbooks_oauth_states ENABLE ROW LEVEL SECURITY",
-        "ALTER TABLE quickbooks_oauth_states FORCE ROW LEVEL SECURITY",
+    versions = Path(__file__).resolve().parents[1] / "migrations" / "versions"
+    outbox_migration = (versions / "0043_quickbooks_sync.py").read_text()
+    workflow_migration = (versions / "0047_client_workflow_rls.py").read_text()
+    for table in ("quickbooks_object_maps", "quickbooks_sync_events"):
+        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in outbox_migration
+        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in outbox_migration
+    assert "('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')" in outbox_migration
+    # OAuth tokens/connections have one authoritative policy. Do not add
+    # permissive overlapping policies in both migrations.
+    for table in (
+        "quickbooks_oauth_states", "quickbooks_connections",
     ):
-        assert statement in migration
-    # Connections are restricted to users allowed to link/manage a company.
-    assert 'for table in ("quickbooks_connections",)' in migration
-    # Managers may create outbox entries via billing/payment routes, but the
-    # public API does not grant them the QuickBooks sync-history endpoints.
-    assert 'for table in ("quickbooks_object_maps", "quickbooks_sync_events")' in migration
-    assert "ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in migration
-    assert "ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in migration
-    assert "('OWNER','SUPER_ADMIN','SERVICE')" in migration
-    assert "('OWNER','ACCOUNTANT','SUPER_ADMIN','SERVICE')" in migration
-    assert "('OWNER','MANAGER','ACCOUNTANT','SUPER_ADMIN','SERVICE')" in migration
+        assert table in workflow_migration
+        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in workflow_migration
+        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in workflow_migration
+    assert "('OWNER','SUPER_ADMIN','SERVICE')" in workflow_migration
+    assert "quickbooks_connections_write" in workflow_migration
+
+
