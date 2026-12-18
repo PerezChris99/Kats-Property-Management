@@ -239,7 +239,9 @@ def _ensure_customer(connection, tenant):
     if not tenant.full_name.strip():
         raise QuickBooksBlocked("TENANT_NAME_REQUIRED_FOR_CUSTOMER")
     customer = {
-        "DisplayName": tenant.full_name.strip()[:100],
+        # QBO requires company-wide unique customer display names. Keep the
+        # human name and add a stable short tenant suffix to avoid collisions.
+        "DisplayName": (tenant.full_name.strip()[:88] + " (" + tenant.id[:8] + ")")[:100],
         "Active": True,
     }
     if tenant.email and "@" in tenant.email:
@@ -635,6 +637,18 @@ def quickbooks_events(user):
 @quickbooks_api.post("/quickbooks/sync")
 @roles("OWNER", "SUPER_ADMIN")
 def queue_quickbooks_sync(user):
+    connection = (db.session.query(QuickBooksConnection)
+                  .filter_by(status="CONNECTED")
+                  .order_by(QuickBooksConnection.updated_at.desc(),
+                            QuickBooksConnection.id.desc()).first())
+    if not connection:
+        return fail("Connect an authorized QuickBooks company before queuing financial records", 409)
+    try:
+        configured = _credentials()
+    except QuickBooksBlocked as error:
+        return fail("QuickBooks configuration is incomplete: " + str(error), 503)
+    if connection.environment != configured[-1]:
+        return fail("Connected QuickBooks company environment does not match server configuration", 409)
     invoices = db.session.query(Invoice).filter(Invoice.status != "VOID").order_by(Invoice.created_at).limit(5000).all()
     payments = db.session.query(Payment).filter(Payment.status == "RECONCILED").order_by(Payment.created_at).limit(5000).all()
     expenses = db.session.query(Expense).filter(Expense.status == "APPROVED").order_by(Expense.created_at).limit(5000).all()

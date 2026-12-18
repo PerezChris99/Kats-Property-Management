@@ -70,3 +70,29 @@ The current code already contains monthly rent invoicing, invoice line items, ve
 - [Intuit OAuth 2.0 setup](https://developer.intuit.com/app/developer/qbo/docs/develop/authentication-and-authorization/oauth-2.0)
 - [Intuit authorization and scope guidance](https://static.developer.intuit.com/output_html/qbo/docs/learn/scopes.html)
 - [QuickBooks Online Accounting API invoice workflow](https://static.developer.intuit.com/output_html/qbo/docs/workflows/create-an-invoice.html)
+
+
+## Implementation status — feature branch
+
+The client revision is implemented on `feat/client-operations-revision` as an additive change set. The current branch includes:
+- Property classification, property-first tenancy navigation, per-recipient landlord communications and tenant acknowledgement.
+- Secure tenant invitation from a tenant record and tenancy termination notices with session revocation when the tenant has no other active tenancy.
+- Itemized invoices, tenant bill visibility, recurring Garbage/Internet charges, existing water/electricity meter workflow, and monthly billing integration for fully covered recurring charges.
+- Private maintenance quotation uploads, independent approval, caretaker assignment and work-status updates.
+- Encrypted QuickBooks OAuth connection, accounting sync outbox and audit register.
+- Profile photos stored privately, scanned and access-controlled.
+- An operations-first tenant portal and grouped navigation.
+
+## External services and deployment prerequisites
+
+These must be configured and verified before promising a live operational rollout:
+- Run Alembic migrations through revision `0046_document_profile_rls` against the production Neon database after a verified backup and migration rehearsal.
+- Run the existing Celery worker and Celery Beat on a trusted external worker platform. Vercel web hosting alone does not run scheduled jobs.
+- Configure SMTP for tenant invitations, notices and rent/tenancy reminders. The UI distinguishes SMTP acceptance from tenant acknowledgement.
+- Supply a business-controlled WhatsApp helpdesk number as `VITE_SUPPORT_WHATSAPP` at build time.
+- Register and configure the Intuit application, encrypted token key, company, currency and account/item mappings as documented in `docs/QUICKBOOKS_INTEGRATION.md`.
+- Install and authorize the taxpayer-specific URA EFRIS adapter. Automatic invoice intents are queued, but a fiscal document is shown only after authenticated URA acceptance.
+- Confirm bank/mobile-money provider credentials, callbacks and reconciliation settings for actual payment settlement.
+- Complete role-based browser UAT, migration rehearsal, Python tests, frontend checks and provider sandbox tests before merging to production.
+
+The code change set does **not** claim these external services have been activated. In particular, payment-linked EFRIS fiscal receipts are not available from the present invoice-only adapter; only invoice fiscalization intents are automatically queued.

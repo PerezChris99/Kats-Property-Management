@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from app.extensions import db
 from app.quickbooks_models import QuickBooksSyncEvent
-from app.quickbooks import enqueue_invoice, enqueue_payment, enqueue_expense
+from app.quickbooks import enqueue_invoice, enqueue_payment, enqueue_expense, _ensure_customer
 
 
 def test_invoice_outbox_enqueue_is_idempotent(app):
@@ -49,3 +49,22 @@ def test_only_approved_owner_expenses_are_queued(app):
         assert event.source_type == "EXPENSE"
         assert event.source_id == "expense-approved"
         assert db.session.query(QuickBooksSyncEvent).count() == 1
+
+
+def test_customer_display_names_are_unique_and_deterministic(app, monkeypatch):
+    from app import quickbooks
+    calls = []
+    monkeypatch.setattr(quickbooks, "_map", lambda *args: None)
+    monkeypatch.setattr(quickbooks, "_qbo_call", lambda *args, **kwargs: (
+        calls.append(kwargs["body"]) or {"Customer": {"Id": "987"}}
+    ))
+    monkeypatch.setattr(quickbooks, "_save_map", lambda *args: None)
+    tenant = SimpleNamespace(
+        id="12345678-0000-0000-0000-000000000000",
+        full_name="Jane Tenant", email="jane@example.test",
+    )
+    with app.app_context():
+        first = _ensure_customer(SimpleNamespace(realm_id="realm-01"), tenant)
+        second = _ensure_customer(SimpleNamespace(realm_id="realm-01"), tenant)
+        assert first == second == "987"
+        assert calls[0]["DisplayName"] == "Jane Tenant (12345678)"
