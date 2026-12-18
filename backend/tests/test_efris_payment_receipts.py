@@ -1,44 +1,66 @@
 from datetime import date, datetime, timezone
+
 from app.extensions import db
-from app.models import Invoice, Payment
+from app.models import Property, Room, Tenant, Lease, Invoice, Payment
 from app.extra_models import FiscalSubmission
 from app.efris_gateway import enqueue_efris_payment, run_fiscal_batch, FiscalReply
+from conftest import create_user
 
 
-def _invoice():
-    return Invoice(
-        invoice_number="KATS-EFRIS-RECEIPT-001",
-        lease_id="lease-test",
-        tenant_id="tenant-test",
-        period_start=date(2026, 11, 1),
-        period_end=date(2026, 11, 30),
-        due_date=date(2026, 11, 5),
-        total_ugx=500000,
-        paid_ugx=100000,
-        credit_ugx=0,
-        status="PARTIALLY_PAID",
+def _settled_payment_context():
+    owner = create_user("efris-payment-owner@kats.test", "OWNER")
+    tenant_user = create_user("efris-payment-tenant@kats.test", "TENANT")
+    property_record = Property(
+        name="EFRIS receipt property", address="Kampala", district="Kampala",
+        property_type="RESIDENTIAL",
     )
+    db.session.add(property_record)
+    db.session.flush()
+    room = Room(
+        property_id=property_record.id, number="EFRIS-1",
+        rent_ugx=500000, deposit_ugx=0,
+    )
+    tenant = Tenant(
+        user_id=tenant_user.id, full_name=tenant_user.full_name,
+        phone="+256700001111", email=tenant_user.email,
+    )
+    db.session.add_all([room, tenant])
+    db.session.flush()
+    lease = Lease(
+        room_id=room.id, tenant_id=tenant.id,
+        start_date=date(2026, 1, 1), end_date=date(2027, 1, 1),
+        rent_ugx=500000, deposit_ugx=0, status="ACTIVE",
+    )
+    db.session.add(lease)
+    db.session.flush()
+    invoice = Invoice(
+        invoice_number="KATS-EFRIS-RECEIPT-001",
+        lease_id=lease.id, tenant_id=tenant.id,
+        period_start=date(2026, 11, 1), period_end=date(2026, 11, 30),
+        due_date=date(2026, 11, 5), total_ugx=500000, paid_ugx=100000,
+        credit_ugx=0, status="PARTIALLY_PAID",
+    )
+    db.session.add(invoice)
+    db.session.flush()
+    pending = Payment(
+        invoice_id=invoice.id, amount_ugx=100000, method="MOBILE_MONEY",
+        idempotency_key="pending-payment-efris-001",
+        created_by=owner.id, status="PENDING_PROVIDER",
+    )
+    settled = Payment(
+        invoice_id=invoice.id, amount_ugx=100000, method="MOBILE_MONEY",
+        idempotency_key="settled-payment-efris-001",
+        created_by=owner.id, status="RECONCILED",
+        settled_at=datetime(2026, 11, 5, 8, 30, tzinfo=timezone.utc),
+    )
+    db.session.add_all([pending, settled])
+    db.session.flush()
+    return invoice, pending, settled
 
 
 def test_efris_payment_receipt_is_queued_only_after_reconciliation(app):
     with app.app_context():
-        invoice = _invoice()
-        db.session.add(invoice)
-        db.session.flush()
-        pending = Payment(
-            invoice_id=invoice.id, amount_ugx=100000, method="MOBILE_MONEY",
-            idempotency_key="pending-payment-efris-001",
-            created_by="operator-test", status="PENDING_PROVIDER",
-        )
-        settled = Payment(
-            invoice_id=invoice.id, amount_ugx=100000, method="MOBILE_MONEY",
-            idempotency_key="settled-payment-efris-001",
-            created_by="operator-test", status="RECONCILED",
-            settled_at=datetime(2026, 11, 5, 8, 30, tzinfo=timezone.utc),
-        )
-        db.session.add_all([pending, settled])
-        db.session.flush()
-
+        invoice, pending, settled = _settled_payment_context()
         no_event, queued = enqueue_efris_payment(pending, invoice)
         event, first = enqueue_efris_payment(settled, invoice)
         replay, second = enqueue_efris_payment(settled, invoice)
@@ -67,18 +89,8 @@ def test_efris_payment_receipt_cannot_be_accepted_by_an_unauthenticated_adapter_
             )
 
     with app.app_context():
-        invoice = _invoice()
-        db.session.add(invoice)
-        db.session.flush()
-        payment = Payment(
-            invoice_id=invoice.id, amount_ugx=100000, method="MOBILE_MONEY",
-            idempotency_key="settled-payment-efris-002",
-            created_by="operator-test", status="RECONCILED",
-            settled_at=datetime(2026, 11, 5, 8, 30, tzinfo=timezone.utc),
-        )
-        db.session.add(payment)
-        db.session.flush()
-        event, _ = enqueue_efris_payment(payment, invoice)
+        invoice, _pending, settled = _settled_payment_context()
+        event, _ = enqueue_efris_payment(settled, invoice)
         db.session.commit()
         result = run_fiscal_batch(adapter=Adapter())
         db.session.refresh(event)
