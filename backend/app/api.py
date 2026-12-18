@@ -575,7 +575,6 @@ def create_tenant_account(user, tenant_id):
 @limiter.limit("20 per hour")
 def set_tenant_account_status(user, tenant_id):
     """Suspend or restore a previously activated tenant login with a durable notice."""
-    from .communication_models import TenantCommunication, TenantCommunicationRecipient
     from .notifications import notify_operational_event
 
     tenant = db.session.query(Tenant).filter_by(id=tenant_id).with_for_update().first()
@@ -1690,8 +1689,18 @@ def terminate_lease(user, lease_id):
     lease = db.session.query(Lease).filter_by(id=lease_id).with_for_update().first()
     if not lease:
         abort(404)
+    from .communication_models import TenantCommunication, TenantCommunicationRecipient
     if lease.status == "TERMINATED":
-        return jsonify(lease=serialize(lease, "id", "status"))
+        prior_notice = (
+            db.session.get(TenantCommunication, lease.termination_communication_id)
+            if lease.termination_communication_id else None
+        )
+        return jsonify(
+            lease=serialize(lease, "id", "status"),
+            communication=serialize(prior_notice, "id", "subject", "created_at") if prior_notice else None,
+            idempotent=True,
+            warning="This tenancy was already terminated; no second notice was created.",
+        )
     if lease.status != "ACTIVE":
         return fail("Only active leases can be terminated", 409)
     room = db.session.query(Room).filter_by(id=lease.room_id).with_for_update().first()
@@ -1718,6 +1727,7 @@ def terminate_lease(user, lease_id):
     )
     db.session.add(message)
     db.session.flush()
+    lease.termination_communication_id = message.id
     recipient = TenantCommunicationRecipient(
         communication_id=message.id,
         tenant_id=tenant.id,

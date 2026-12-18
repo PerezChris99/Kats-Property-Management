@@ -79,6 +79,9 @@ class Lease(db.Model):
     deposit_ugx = db.Column(db.BigInteger, nullable=False, default=0)
     due_day = db.Column(db.Integer, nullable=False, default=1)
     status = db.Column(db.String(30), nullable=False, default="ACTIVE")
+    termination_communication_id = db.Column(
+        db.String(36), db.ForeignKey("tenant_communications.id", ondelete="SET NULL")
+    )
     __table_args__ = (
         CheckConstraint("end_date > start_date", name="ck_lease_dates"),
         CheckConstraint("rent_ugx >= 0 AND deposit_ugx >= 0 AND due_day BETWEEN 1 AND 28", name="ck_lease_terms"),
