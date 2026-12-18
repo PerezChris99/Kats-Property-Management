@@ -57,10 +57,14 @@ test('tokenized portal sizing, shared states and actual no-blank route recovery 
   assert.ok(css.includes('repeat(12,minmax(0,1fr))'));
   assert.ok(ui.includes('role="status"'));
   assert.ok(ui.includes('role="alert"'));
-  assert.ok(charts.includes('PortfolioMetrics'));
-  assert.ok(charts.includes('Invalid portfolio response'));
+  assert.ok(charts.includes('PropertyMetrics'));
+  assert.ok(charts.includes('Invalid property analytics response'));
   assert.ok(app.includes('<Route path="*" element={<NotFoundPage/>}/>'));
-  assert.ok(app.includes("navigate('/', { replace: true })"));
+  const routeFailure = read('RouteFailure.jsx');
+  assert.ok(routeFailure.includes('useRouteError()'));
+  assert.ok(routeFailure.includes('export function RouteFailure()'));
+  assert.ok(routeFailure.includes('export function NotFoundPage()'));
+  assert.ok(main.includes('errorElement: <RouteFailure />'));
   assert.ok(!app.includes("sessionStorage.setItem('kats:workspace-recovery', 'home')"),
     'API read failures must not create a homepage redirect marker');
   assert.ok(!app.includes("window.addEventListener('popstate', recoverOnBack)"),

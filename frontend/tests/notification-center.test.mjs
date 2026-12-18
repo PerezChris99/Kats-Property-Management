@@ -38,7 +38,8 @@ test('bell polls only the authenticated account summary without caching message 
   assert.ok(src.includes("oscillator.type = 'sine'"));
   assert.ok(src.includes("setHint('A new notification has arrived.')"));
   assert.ok(server.includes('def notifications_summary():'));
-  assert.ok(server.includes('filter_by(user_id=user.id, read_at=None)'));
+  assert.ok(server.includes('user_id=user.id, channel="IN_APP", read_at=None'));
+  assert.ok(server.includes('channel="IN_APP"'), 'email outbox is not shown as an in-app notification');
   assert.ok(server.includes('serialize(latest, "id", "created_at", "kind")'));
 });
 

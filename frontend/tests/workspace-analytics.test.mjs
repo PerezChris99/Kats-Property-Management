@@ -11,7 +11,13 @@ test('all dashboard charts use one lazily imported visualization toolkit with li
   const annual=read('src/AnnualTrendsPage.jsx');
   assert.ok(app.includes("lazy(() => import('./charts/WorkspaceAnalytics')"));
   assert.ok(app.includes('<LandlordAnalytics />'));
-  assert.ok(app.includes('<TenantAnalytics />'));
+  assert.equal(app.includes('<TenantAnalytics />'), false, 'tenant financial dashboard is not rendered in the tenant portal');
+  const tenantStart = app.indexOf('function TenantHome() {');
+  const tenantEnd = app.indexOf('function CaretakerHome()', tenantStart);
+  const tenantHome = app.slice(tenantStart, tenantEnd);
+  for (const destination of ['/communications', '/maintenance', '/invoices', '/utilities']) {
+    assert.ok(tenantHome.includes(destination), destination);
+  }
   assert.ok(analytics.includes("api(endpoint,{signal:controller.signal})"));
   assert.ok(analytics.includes("new AbortController()"));
   assert.ok(analytics.includes("role=\"status\""));

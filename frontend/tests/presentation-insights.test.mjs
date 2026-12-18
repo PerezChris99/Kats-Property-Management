@@ -38,7 +38,15 @@ test('role dashboards have operational hierarchy and no presentation walkthrough
   const nav = read('src/WorkspaceNavigation.jsx');
   assert.equal(app.includes('PresentationTour'), false, 'no walkthrough shown at top');
   assert.ok(app.includes('kats-flow-label') && app.includes('kats-action-grid'));
-  assert.ok(app.includes('kats-tenant-money-panel'), 'tenant rent gets emphasis');
+  const tenantStart = app.indexOf('function TenantHome() {');
+  const tenantEnd = app.indexOf('function CaretakerHome()', tenantStart);
+  const tenantHome = app.slice(tenantStart, tenantEnd);
+  assert.ok(tenantHome.includes('/communications'), 'tenant can read landlord notices');
+  assert.ok(tenantHome.includes('/maintenance'), 'tenant can raise and track issues');
+  assert.ok(tenantHome.includes('/invoices'), 'tenant can see bills and outstanding charges');
+  assert.ok(tenantHome.includes('/utilities'), 'tenant can see utility debt and meter records');
+  assert.equal(tenantHome.includes('kats-tenant-money-panel'), false, 'tenant landing page is operations-first');
+  assert.equal(app.includes('<TenantAnalytics />'), false, 'tenant financial charts are not on the tenant home page');
   assert.ok(analytics.includes('<ChartDisclosure'), 'secondary charts fold on demand');
   assert.ok(analytics.includes('setVisited(true)'), 'secondary queries load when opened');
   assert.ok(style.includes('--dash-glass:'), 'subtle translucent layering');
