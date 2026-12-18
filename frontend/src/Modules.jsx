@@ -89,9 +89,31 @@ export function InspectionsPage({ user }) {
 export function MobileMoneyPage() {
     const [invoices, setInvoices] = useState([]), [payment, setPayment] = useState(null);
     const [reference, setReference] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
-    const [form, setForm] = useState({ invoice_id: '', amount_ugx: '', msisdn: '', provider: 'MTN_MOMO' });
+    const [form, setForm] = useState({ invoice_id: '', charge_type: 'UNALLOCATED', amount_ugx: '', msisdn: '', provider: 'MTN_MOMO' });
+    const [chargeOptions, setChargeOptions] = useState([{ value: 'UNALLOCATED', label: 'Unallocated legacy balance' }]);
     const [command, setCommand] = useState(() => crypto.randomUUID());
     useEffect(() => { getRows('invoices').then(setInvoices).catch(e => setError(err(e))); }, []);
+    async function selectInvoice(invoiceId) {
+        setForm(current => ({ ...current, invoice_id: invoiceId, charge_type: 'UNALLOCATED' }));
+        setChargeOptions([{ value: 'UNALLOCATED', label: 'Unallocated legacy balance' }]);
+        if (!invoiceId) return;
+        try {
+            const response = await api('invoices/' + encodeURIComponent(invoiceId) + '/lines');
+            const values = [...new Set((response.items || [])
+                .map(line => txt(line.charge_type)).filter(Boolean))];
+            const options = values.map(value => ({
+                value, label: value.replaceAll('_', ' ').toLowerCase()
+                    .replace(/\b\w/g, char => char.toUpperCase()),
+            }));
+            if (!options.length) options.push({
+                value: 'UNALLOCATED', label: 'Unallocated legacy balance',
+            });
+            setChargeOptions(options);
+            setForm(current => ({ ...current, charge_type: options[0].value }));
+        } catch (e) {
+            setError(err(e));
+        }
+    }
     async function submit(e) {
         e.preventDefault();
         setBusy(true);
@@ -130,12 +152,16 @@ export function MobileMoneyPage() {
     }
     return <section className="page"><span className="eyebrow">RENT COLLECTION</span><h1>Mobile money</h1><p>MTN MoMo and Airtel Money are enabled only after provider onboarding. A payment prompt is never proof of settlement.</p><Notice error={error}/>{message && <p role="status" className="module-card">{message}</p>}
   <form className="resource-form" onSubmit={submit}><h2>Request payment</h2><div className="fields">
-  <label>Invoice<select required value={form.invoice_id} onChange={e => setForm({ ...form, invoice_id: e.target.value })}><option value="">Select invoice</option>{invoices.filter(i => !['PAID', 'VOID', 'CREDITED'].includes(txt(i.status))).map(i => <option key={txt(i.id)} value={txt(i.id)}>{txt(i.invoice_number)} · {money(Number(i.total_ugx) - Number(i.paid_ugx) - Number(i.credit_ugx || 0))} outstanding</option>)}</select></label>
+  <label>Invoice<select required value={form.invoice_id} onChange={e => void selectInvoice(e.target.value)}><option value="">Select invoice</option>{invoices.filter(i => !['PAID', 'VOID', 'CREDITED'].includes(txt(i.status))).map(i => <option key={txt(i.id)} value={txt(i.id)}>{txt(i.invoice_number)} · {money(Number(i.total_ugx) - Number(i.paid_ugx) - Number(i.credit_ugx || 0))} outstanding</option>)}</select></label>
+  <label>Payment reason<select required value={form.charge_type}
+    onChange={e => setForm({ ...form, charge_type: e.target.value })}>
+    {chargeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select></label>
   <label>Network<select value={form.provider} onChange={e => setForm({ ...form, provider: e.target.value })}><option value="MTN_MOMO">MTN MoMo</option><option value="AIRTEL_MONEY">Airtel Money</option></select></label>
   <label>Amount UGX<input required type="number" min="1" value={form.amount_ugx} onChange={e => setForm({ ...form, amount_ugx: e.target.value })}/></label>
   <label>Phone (256...)<input required inputMode="tel" pattern="256[37][0-9]{8}" value={form.msisdn} onChange={e => setForm({ ...form, msisdn: e.target.value })}/></label></div>
   <button className="button" disabled={busy}>{busy ? 'Contacting provider…' : 'Send payment prompt'}</button>
-  </form>{payment && <div className="module-card"><h2>Transaction status</h2><p>State: <strong>{txt(payment.status)}</strong></p><p>Provider reference: {reference || '—'}</p>
+  </form>{payment && <div className="module-card"><h2>Transaction status</h2><p>State: <strong>{txt(payment.status)}</strong></p><p>Payment reason: {txt(payment.charge_type).replaceAll('_', ' ')}</p><p>Provider reference: {reference || '—'}</p>
    <button className="button" disabled={busy} onClick={verify}>{busy ? 'Checking…' : 'Verify with provider'}</button>
    <button className="outline-button" onClick={() => { setPayment(null); setCommand(crypto.randomUUID()); setMessage(''); }}>New payment request</button></div>}</section>;
 }
