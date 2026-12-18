@@ -3,7 +3,7 @@
 **Reported:** 18 December 2026  
 **Affected areas:** desktop PWA install control; password sign-in and authenticated API access  
 **Code branch:** `fix/pwa-reinstall-and-login-schema-incident`  
-**Status:** PWA source correction and regression coverage committed; login root cause identified as a live database migration mismatch; database repair and live sign-in acceptance remain outstanding.
+**Status:** PWA source correction committed; login schema mismatch diagnosed and the full Alembic chain applied to `mukono-demo`; schema and RLS structure verified; live application authentication acceptance remains outstanding.
 
 ## 1. PWA installation state
 
@@ -42,6 +42,25 @@ The last direct inspection of the Neon `mukono-demo` branch found:
 - The live `users.profile_photo_document_id` column was absent.
 
 The application ORM model `backend/app/models.py` maps `User.profile_photo_document_id`. The column is introduced by migration `0044_profile_photos`.
+
+### Migration execution update — 18 December 2026
+
+After the original diagnosis, the repository operator applied the complete Alembic migration chain from the same direct Neon endpoint used for the preflight check.
+
+The connection identity was independently mapped to:
+- Neon project: `little-mountain-04838983`
+- Branch: `mukono-demo` (`br-aged-art-bc5duvy4`)
+- Database: `katsproperty`
+- Endpoint host: `ep-lucky-wildflower-bc3vozmv.c-16.us-east-1.aws.neon.tech`
+- Migration connection role reported by the operator: `katsproperty_owner`
+
+The command output confirmed the ordered upgrade from `0040_remove_mfa_columns` through both migration branches to `0049_merge_client_revision_heads`. A subsequent read-only inspection of the exact Neon branch independently confirmed:
+- `alembic_version = 0049_merge_client_revision_heads`
+- `users.profile_photo_document_id` exists
+- Every table and column called out in the original migration gap (communications, QuickBooks, utility charges, property type, work-order quotation fields, lease termination link, payment charge type and EFRIS payment link) exists
+- Row-level security is both enabled and forced on `documents`, the new QuickBooks tables and tenant communications tables; expected policies are present on those relations
+
+**Conclusion:** the confirmed schema-version mismatch has been repaired on `mukono-demo`. This removes the specific undefined-column failure caused by the missing profile-photo field. It does **not yet prove** that the deployed app is pointing at this branch, that its runtime database role has correct least-privilege grants, or that login, refresh, logout and tenant isolation work end-to-end. Keep the application authentication incident open until those checks pass.
 
 ### Why password login fails
 
@@ -87,10 +106,10 @@ A successful `db upgrade` command alone is not acceptance. Verify all of the fol
 6. Refresh rotates the refresh token, and logout revokes the session.
 7. Repeat login and workspace reads with one approved staff account and one approved tenant account. Confirm tenant isolation and PostgreSQL RLS remain active.
 
-Do not mark login fixed until these live checks pass. If login still fails after the schema reaches 0049, capture the HTTP status, response body with personal data redacted, `X-Request-ID`, and matching server log entry. Never record passwords, cookie values, JWTs or full database URLs.
+Do not mark login fixed until these live checks pass. The schema migration itself is now complete and independently verified on `mukono-demo`; the remaining acceptance items are application/runtime checks, not another Alembic upgrade. If login still fails after the schema reaches 0049, capture the HTTP status, response body with personal data redacted, `X-Request-ID`, and matching server log entry. Never record passwords, cookie values, JWTs or full database URLs.
 
 ## 3. Regression coverage and verification boundary
 
 The PWA source-contract tests in `frontend/tests/pwa-install.test.mjs` now assert that the install action remains available, the installed state is based on standalone display mode, the page rechecks state after focus/visibility changes, and no persistent installed flag is used.
 
-The live login failure cannot be fully corrected by a frontend-only patch. The source is already ahead of the live database schema; the required repair is the authorized Alembic upgrade above. Until that migration and the post-migration login/refresh/RLS checks are complete, the incident status is **diagnosed; PWA code corrected; database repair pending; production login not yet verified**.
+The live login failure cannot be fully corrected by a frontend-only patch. The source is already ahead of the live database schema; the required repair is the authorized Alembic upgrade above. The incident status is **diagnosed; PWA code corrected; database migration completed and schema/RLS structure verified; production login, refresh, logout and runtime role verification pending**.
