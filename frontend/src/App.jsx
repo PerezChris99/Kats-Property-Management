@@ -494,6 +494,29 @@ function ResourcePage({ resource, user }) {
             setBusy(false);
         }
     }
+
+
+    async function toggleTenantAccount(id, current) {
+        const action = current ? 'suspend' : 'restore';
+        const reason = window.prompt('Reason to ' + action + ' this tenant account');
+        if (!reason?.trim()) return;
+        if (!window.confirm('Confirm ' + action + 'ing this tenant portal account? A notice will be recorded and active sessions revoked when access is suspended.')) return;
+        setBusy(true);
+        setError('');
+        setActionNotice('');
+        try {
+            const result = await api('tenants/' + encodeURIComponent(id) + '/account/status', {
+                method: 'POST',
+                body: JSON.stringify({ is_active: !current, reason: reason.trim() }),
+            });
+            setActionNotice(result.message || 'Tenant account status updated.');
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not change tenant account access');
+        } finally {
+            setBusy(false);
+        }
+    }
     async function approve(id) {
         setBusy(true);
         setError('');
@@ -518,7 +541,7 @@ function ResourcePage({ resource, user }) {
         <input type="search" placeholder={searchable ? 'Search all records (2+ characters)' : 'Filter this page'} value={filter} onChange={event => setFilter(event.target.value)}/></label>
       <span aria-live="polite">{searchable && serverFilter ? 'Database search' : 'Loaded records'}: {visibleRows.length} shown</span>
     </div>
-    {loading ? <p role="status" className="data-loading">Loading records…</p> : rows.length === 0 ? <div className="empty"><h2>{serverFilter || search ? 'No matching records' : 'No records yet'}</h2><p>{serverFilter || search ? 'Try another search or clear the filter.' : 'Authorized records will appear here after they are created.'}</p>{(serverFilter || search) && <button type="button" className="outline-button" onClick={() => setFilter('')}>Clear search</button>}</div> : visibleRows.length === 0 ? <div className="empty"><h2>No matching records</h2><p>Clear the filter to see the loaded records.</p><button type="button" className="outline-button" onClick={() => setFilter('')}>Clear filter</button></div> : <div className="data-table-wrap"><table><thead><tr>{resource.columns.map(col => <th key={col}>{col.replaceAll('_', ' ')}</th>)}{resource.path === 'payments' && <th>Cash receipt</th>}{resource.path === 'payments' && canWrite && <th>Review</th>}{(resource.path === 'payments' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'invoices' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'caretaker/rooms' || resource.path === 'caretaker/assignments' || resource.path === 'admin/users') && <th>Actions</th>}</tr></thead><tbody>{visibleRows.map((item, i) => <tr key={String(item.id || i)}>{resource.columns.map(col => <td key={col}><DataCell column={col} value={item[col]}/></td>)}{resource.path === 'payments' && <td>{item.method === 'CASH' && ['PENDING_REVIEW','RECONCILED','REVERSED'].includes(item.status) ?
+    {loading ? <p role="status" className="data-loading">Loading records…</p> : rows.length === 0 ? <div className="empty"><h2>{serverFilter || search ? 'No matching records' : 'No records yet'}</h2><p>{serverFilter || search ? 'Try another search or clear the filter.' : 'Authorized records will appear here after they are created.'}</p>{(serverFilter || search) && <button type="button" className="outline-button" onClick={() => setFilter('')}>Clear search</button>}</div> : visibleRows.length === 0 ? <div className="empty"><h2>No matching records</h2><p>Clear the filter to see the loaded records.</p><button type="button" className="outline-button" onClick={() => setFilter('')}>Clear filter</button></div> : <div className="data-table-wrap"><table><thead><tr>{resource.columns.map(col => <th key={col}>{col.replaceAll('_', ' ')}</th>)}{resource.path === 'payments' && <th>Cash receipt</th>}{resource.path === 'payments' && canWrite && <th>Review</th>}{(resource.path === 'payments' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'invoices' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) || resource.path === 'caretaker/rooms' || resource.path === 'caretaker/assignments' || resource.path === 'admin/users' || resource.path === 'tenants' && ['OWNER','MANAGER','SUPER_ADMIN'].includes(user.role)) && <th>Actions</th>}</tr></thead><tbody>{visibleRows.map((item, i) => <tr key={String(item.id || i)}>{resource.columns.map(col => <td key={col}><DataCell column={col} value={item[col]}/></td>)}{resource.path === 'payments' && <td>{item.method === 'CASH' && ['PENDING_REVIEW','RECONCILED','REVERSED'].includes(item.status) ?
         <a className="outline-button" href={'/api/v1/payments/' + encodeURIComponent(String(item.id)) + '/cash-acknowledgement.pdf'}>Written cash receipt</a> : '—'}</td>}{resource.path === 'payments' && canWrite && <td>{item.status === 'PENDING_REVIEW' ? <button className="outline-button" disabled={busy} onClick={() => approve(String(item.id))}>Approve*</button> : <span>—</span>}</td>}
     {resource.path === 'payments' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) && <td>{item.status === 'RECONCILED' ? <button className="outline-button" disabled={busy} onClick={() => financeAction('payments/' + String(item.id) + '/reverse')}>Reverse</button> : '—'}</td>}
     {resource.path === 'invoices' && ['OWNER', 'ACCOUNTANT', 'SUPER_ADMIN'].includes(user.role) && <td>{item.status === 'ISSUED' && Number(item.paid_ugx) === 0 ? <button className="outline-button" disabled={busy} onClick={() => financeAction('invoices/' + String(item.id) + '/void')}>Void</button> : '—'}</td>}
@@ -526,7 +549,14 @@ function ResourcePage({ resource, user }) {
     {resource.path === 'caretaker/assignments' && <td><button className="outline-button" disabled={busy} onClick={() => unassign(String(item.id))}>Unassign</button></td>}
     {resource.path === 'admin/users' && <td><button className="outline-button" disabled={busy} onClick={() => toggleAccess(String(item.id), Boolean(item.is_active))}>{item.is_active ? 'Disable' : 'Enable'}</button></td>}
     {resource.path === 'tenants' && <td>{item.user_id
-        ? <span>{item.account_active ? 'Account active' : 'Account inactive'}</span>
+        ? <div className="actions">
+            <span>{item.account_active ? 'Account active' : item.account_activated ? 'Account suspended' : 'Invitation not accepted'}</span>
+            {['OWNER','MANAGER','SUPER_ADMIN'].includes(user.role) && (item.account_active || item.account_activated)
+                && <button className="outline-button" disabled={busy}
+                    onClick={() => toggleTenantAccount(String(item.id), Boolean(item.account_active))}>
+                    {item.account_active ? 'Suspend' : 'Restore'}
+                </button>}
+          </div>
         : <button className="outline-button" disabled={busy || !item.email}
             onClick={() => createTenantAccount(String(item.id))}>Create login & invite</button>}</td>}</tr>)}</tbody></table></div>}
     {!loading && rows.length > 0 && <div className="pagination-controls" aria-label="Record pages">

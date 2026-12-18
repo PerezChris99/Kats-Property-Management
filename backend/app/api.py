@@ -501,13 +501,19 @@ def tenants(user):
     results = list_page(Tenant, query.order_by(Tenant.full_name, Tenant.id))
     tenant_rows = results.items
     user_ids = [tenant.user_id for tenant in tenant_rows if tenant.user_id]
-    account_states = dict(
-        db.session.query(User.id, User.is_active).filter(User.id.in_(user_ids)).all()
-    ) if user_ids else {}
+    account_states = {
+        account_id: (is_active, session_version)
+        for account_id, is_active, session_version in db.session.query(
+            User.id, User.is_active, User.session_version
+        ).filter(User.id.in_(user_ids)).all()
+    } if user_ids else {}
     items = [{
         **serialize(tenant, "id", "full_name", "phone", "email"),
         "user_id": tenant.user_id,
-        "account_active": account_states.get(tenant.user_id) if tenant.user_id else None,
+        "account_active": account_states.get(tenant.user_id, (None, 0))[0]
+            if tenant.user_id else None,
+        "account_activated": account_states.get(tenant.user_id, (None, 0))[1] > 0
+            if tenant.user_id else False,
     } for tenant in tenant_rows]
     return jsonify(items=items, total=results.total)
 
