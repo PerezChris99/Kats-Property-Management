@@ -34,3 +34,19 @@ def validate_payment_reason(invoice_id: str, charge_type: str) -> str | None:
     if not exists:
         return "Selected payment reason is not an item on this invoice"
     return None
+
+
+
+def default_payment_reason(invoice_id: str) -> str | None:
+    """Infer a safe default only when an invoice has exactly one charge type."""
+    values = [
+        row[0] for row in db.session.query(InvoiceLine.charge_type)
+        .filter_by(invoice_id=invoice_id).distinct().order_by(InvoiceLine.charge_type).all()
+    ]
+    if not values:
+        return "UNALLOCATED"
+    if len(values) == 1:
+        return values[0]
+    # A mixed invoice must not silently label the payment as rent or another
+    # category; the payer/cashier must choose which line item they are paying.
+    return None

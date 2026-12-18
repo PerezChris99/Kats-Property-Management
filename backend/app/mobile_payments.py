@@ -11,7 +11,7 @@ from .models import Invoice, Tenant, Payment
 from .extra_models import ProviderAttempt
 from .providers import provider, ProviderError
 from .settlement import verify_and_post, SettlementError
-from .payment_reasons import validate_payment_reason
+from .payment_reasons import validate_payment_reason, default_payment_reason
 
 mobile_api = Blueprint("mobile_payments", __name__)
 PROVIDERS = {"MTN_MOMO","AIRTEL_MONEY"}
@@ -49,7 +49,10 @@ def initiate_mobile_payment():
     if not re.fullmatch(r"256[37]\d{8}", phone):
         return fail("Enter a valid Ugandan mobile-money number (256...)")
     invoice = visible_invoice(user, db.session.get(Invoice, required_string(obj, "invoice_id")))
-    charge_type = str(obj.get("charge_type", "UNALLOCATED")).upper()
+    charge_value = obj.get("charge_type")
+    charge_type = str(charge_value).upper() if charge_value else default_payment_reason(invoice.id)
+    if charge_type is None:
+        return fail("Choose the charge type being paid on this mixed invoice")
     reason_error = validate_payment_reason(invoice.id, charge_type)
     if reason_error:
         return fail(reason_error)

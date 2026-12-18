@@ -17,7 +17,7 @@ from argon2.exceptions import VerifyMismatchError, VerificationError
 from sqlalchemy import func, case, or_, and_
 from sqlalchemy.exc import IntegrityError
 from .extensions import db, limiter
-from .payment_reasons import PAYMENT_REASON_TYPES, validate_payment_reason
+from .payment_reasons import PAYMENT_REASON_TYPES, validate_payment_reason, default_payment_reason
 from .models import (
     User, RefreshSession, Permission, Role, RolePermission, Property, Building, Floor, Room, RoomStateHistory, Tenant, Lease,
     Invoice, InvoiceLine, CreditNote, Payment, LedgerEntry, MaintenanceRequest, Expense, ExpenseEvent, AuditLog, CaretakerAssignment, Inspection
@@ -577,6 +577,7 @@ def create_tenant_account(user, tenant_id):
 def set_tenant_account_status(user, tenant_id):
     """Suspend or restore a previously activated tenant login with a durable notice."""
     from .notifications import notify_operational_event
+    from .communication_models import TenantCommunication, TenantCommunicationRecipient
 
     tenant = db.session.query(Tenant).filter_by(id=tenant_id).with_for_update().first()
     if not tenant:
@@ -862,7 +863,10 @@ def record_manual_payment(user):
     invoice = db.session.query(Invoice).filter_by(id=required_string(obj, "invoice_id")).with_for_update().first()
     if not invoice:
         return fail("Open invoice required")
-    charge_type = str(obj.get("charge_type", "UNALLOCATED")).upper()
+    charge_value = obj.get("charge_type")
+    charge_type = str(charge_value).upper() if charge_value else default_payment_reason(invoice.id)
+    if charge_type is None:
+        return fail("Choose the charge type being paid on this mixed invoice")
     reason_error = validate_payment_reason(invoice.id, charge_type)
     if reason_error:
         return fail(reason_error)
@@ -1376,7 +1380,10 @@ def caretaker_record_cash(user):
     lease = db.session.get(Lease, invoice.lease_id)
     ensure_assigned(user, lease.room_id)
     amount = ugx(obj.get("amount_ugx"), positive=True)
-    charge_type = str(obj.get("charge_type", "UNALLOCATED")).upper()
+    charge_value = obj.get("charge_type")
+    charge_type = str(charge_value).upper() if charge_value else default_payment_reason(invoice.id)
+    if charge_type is None:
+        return fail("Choose the charge type being paid on this mixed invoice")
     reason_error = validate_payment_reason(invoice.id, charge_type)
     if reason_error:
         return fail(reason_error)
